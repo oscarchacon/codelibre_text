@@ -2,7 +2,7 @@
 
 Plugins and Package Control are done (`docs/plugins.md`: phases A, B and C). This is the order the rest of the
 pending work should go in, most visible in daily use first. The full list of missing commands and settings is
-`docs/sublime-gap-analysis.md`; check `docs/sublime-native-commands.md` for a command's arguments before writing it,
+`docs/sublime-gap-analysis.md` (counted again on 2026-11-30: 176 / 285 commands, 47 / 200 settings); check `docs/sublime-native-commands.md` for a command's arguments before writing it,
 and ask Sublime itself where it documents nothing (`docs/plugins.md`, "Checking against Sublime itself").
 
 ## 1. Multiple cursors (done, 2026-11-24)
