@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use entities::document::SheetKind;
+use entities::encoding::Encoding;
 use entities::text::line_col;
 use use_cases::Editor;
 
@@ -76,7 +77,13 @@ pub fn present(editor: &Editor) -> StatusBarViewModel {
             editor.tr_args("Tab Size: {size}", &[("size", &tab_size)])
         },
         line_ending: doc.line_ending.label().to_string(),
-        encoding: doc.encoding.label().to_string(),
+        // A file in no encoding yet (plain ASCII, a new file) shows the one it will be saved in.
+        encoding: match doc.encoding {
+            Encoding::Undefined => Encoding::from_default_setting(settings.str("default_encoding")),
+            encoding => encoding,
+        }
+        .label()
+        .to_string(),
         syntax: doc.syntax.clone(),
     }
 }

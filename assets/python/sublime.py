@@ -1639,7 +1639,7 @@ class View:
         return self.view_id
 
     def set_encoding(self, encoding_name):
-        pass
+        sublime_api.view_set_encoding(self.view_id, encoding_name)
 
     def export_to_html(self, regions=None, minihtml=False, enclosing_tags=False, font_size=True,
                        font_family=True):

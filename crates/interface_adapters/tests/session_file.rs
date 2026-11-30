@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use entities::document::RegionSet;
+use entities::encoding::Encoding;
 use entities::layout::Layout;
 use entities::selection::Selection;
 use interface_adapters::gateways::session_file::SessionFileGateway;
@@ -30,6 +31,7 @@ fn sample() -> Session {
                     annotation_color: "#ff0000".into(),
                 }],
                 folds: vec![(4, 9)],
+                encoding: Encoding::Utf16LeWithBom,
             },
             SessionDocument {
                 path: None,
@@ -39,6 +41,7 @@ fn sample() -> Session {
                 group: 1,
                 regions: Vec::new(),
                 folds: Vec::new(),
+                encoding: Encoding::Undefined,
             },
         ],
         active: 1,
@@ -56,6 +59,7 @@ fn sample() -> Session {
                 group: 0,
                 regions: Vec::new(),
                 folds: Vec::new(),
+                encoding: Encoding::Undefined,
             }],
             ..Session::default()
         }],

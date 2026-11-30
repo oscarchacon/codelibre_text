@@ -18,7 +18,7 @@ members = [
 default-members = ["crates/frameworks"]
 
 [workspace.package]
-version = "0.1.12-alpha+1"
+version = "0.1.13-alpha"
 edition = "2021"
 license = "MIT"
 
@@ -31,6 +31,7 @@ test_support = { path = "crates/test_support" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 regex = "1"
+encoding_rs = "0.8"
 fuzzy-matcher = "0.3"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 # Tests only

@@ -6,6 +6,8 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-# Plain data utilities only: JSON values for settings/command arguments and regex for find.
+# Plain data utilities only: JSON values for settings/command arguments, regex for find and
+# the tables of text encodings.
 serde_json.workspace = true
 regex.workspace = true
+encoding_rs.workspace = true

@@ -2,7 +2,7 @@
 
 Plugins and Package Control are done (`docs/plugins.md`: phases A, B and C). This is the order the rest of the
 pending work should go in, most visible in daily use first. The full list of missing commands and settings is
-`docs/sublime-gap-analysis.md`; check `docs/sublime-native-commands.md` for a command's arguments before writing it,
+`docs/sublime-gap-analysis.md` (counted again on 2026-11-30: 176 / 285 commands, 50 / 200 settings); check `docs/sublime-native-commands.md` for a command's arguments before writing it,
 and ask Sublime itself where it documents nothing (`docs/plugins.md`, "Checking against Sublime itself").
 
 ## 1. Multiple cursors (done, 2026-11-24)
@@ -156,7 +156,44 @@ plugin cannot cause, so the probe could not tell toggle time from panel opening)
 ## 3. Encodings
 
 `default_encoding`, `fallback_encoding`, `set_encoding`, `reopen {encoding}`, `detect_indentation`: about files
-opening and saving right, not only comfort.
+opening and saving right, not only comfort. Today a file is UTF-8, UTF-8 with BOM or else ISO 8859-1, and one with a
+null byte in its first 8 KB does not open ("looks like a binary file"), so UTF-16 files do not open at all. Planned
+in three phases (2026-11-30), each a commit of its own, on `docs/update-gap-analysis`:
+
+- [x] **Phase 1 — Reading and saving** (2026-11-30; `entities::encoding`, `Document::from_bytes` / `to_bytes`):
+  - Sublime's encodings by its names (`view.encoding()`, the menus' `encoding` arguments, ignoring case): UTF-8 and
+    UTF-16 LE / BE, each with or without BOM, the 32 legacy ones of File > Save with Encoding (`encoding_rs` for the
+    WHATWG ones; tables in `entities/src/code_pages.rs`, generated from Python's codecs, for CP 437, CP 862,
+    Windows 865, Mac Central European and ISO 8859-9, which WHATWG lacks or maps to others), `Hexadecimal` and
+    `Undefined`.
+  - Detection as `fallback_encoding`'s comment says: a byte order mark, else UTF-16 by its zero bytes, else null
+    bytes → `Hexadecimal` (`enable_hexadecimal_encoding`, default true; off: the file does not open), else plain
+    ASCII → `Undefined` (saved with `default_encoding`), else valid UTF-8, else `fallback_encoding` (default Western
+    (Windows 1252)). A reload keeps an encoding detection would not find again (`Decoding::reloading`).
+  - Saving: text an encoding cannot hold is written as UTF-8 with a message, as Sublime does; hexadecimal text that
+    is not pairs of digits is not saved.
+  - The three settings in `assets/Default/Preferences.sublime-settings`, the new messages in every `.po`, tests in
+    `entities/tests/encoding.rs`, `entities/tests/document.rs` and the use cases' (open, reload, save, session).
+  - "Reopen File as Text" on a picture still does not open a binary one (as hexadecimal or otherwise).
+  - To check against Sublime: its hexadecimal layout (ours: 16 bytes a line, groups of two bytes, lowercase), what
+    `view.encoding()` answers for a new view and plain ASCII (ours: `Undefined`) and what the status bar shows then.
+- [x] **Phase 2 — Commands and menus** (2026-11-30; `use_cases/src/encodings.rs`):
+  - `save {encoding}` (File > Save with Encoding, 39 entries), `reopen {encoding}` (File > Reopen with Encoding, 36:
+    no "with BOM"; it reads the file again in that encoding, discarding changes, undoable as a revert, and listeners
+    hear `on_reload`), `set_encoding {encoding}` (the next save's encoding; the text stays). An unknown name changes
+    nothing and the status bar says so.
+  - `view.set_encoding()` in the plugin API (`view_set_encoding`; an unknown name is ignored).
+  - The session keeps each file's encoding (`encoding`, Sublime's name; none for `Undefined`), read again with
+    `Decoding::reloading`, so one chosen with Reopen survives a restart.
+  - The menus' captions (encoding names: the region translated, the code page kept) in every `.po`.
+  - Left for later: Sublime's status bar opens `Encoding.sublime-menu` (Set Encoding / Reopen with Encoding) on a
+    click on the encoding; ours does nothing there yet. Whether Sublime marks the view dirty after `set_encoding` is
+    not checked (ours does not).
+- [ ] **Phase 3 — `detect_indentation`**:
+  - The setting (default true): on load, tabs or spaces and `tab_size` from the file's leading white space, as the
+    view's own settings; the `detect_indentation` command (View > Indentation > Guess Settings From Buffer).
+  - View > Indentation as in Sublime (Indent Using Spaces, Tab Width 1–8, Convert Indentation) and View > Line
+    Endings, which our View menu lacks (the status bar's click is the only way today).
 
 ## 4. Display settings and the status bar
 
