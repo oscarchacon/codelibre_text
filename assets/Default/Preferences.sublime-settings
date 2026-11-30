@@ -22,6 +22,9 @@
 	// Insert spaces when tab is pressed
 	"translate_tabs_to_spaces": false,
 
+	// Set the indentation of a file from its leading white space when it is opened
+	"detect_indentation": true,
+
 	// Copy the indentation of the current line when pressing enter
 	"auto_indent": true,
 
@@ -101,6 +104,19 @@
 
 	// "system", "windows" (CRLF) or "unix" (LF), used for new files
 	"default_line_ending": "system",
+
+	// Encoding used when saving new files, and files opened with an undefined
+	// encoding (plain ASCII). A file opened in an encoding (detected or chosen)
+	// is saved in it.
+	"default_encoding": "UTF-8",
+
+	// The encoding to use when the encoding can't be determined automatically.
+	// ASCII, UTF-8 and UTF-16 encodings are detected automatically.
+	"fallback_encoding": "Western (Windows 1252)",
+
+	// Files containing null bytes are opened as hexadecimal; when false, they
+	// do not open
+	"enable_hexadecimal_encoding": true,
 
 	// Restore open folders and files on startup
 	"hot_exit": true,

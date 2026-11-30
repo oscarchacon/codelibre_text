@@ -10,6 +10,7 @@
 
 use entities::command::Command;
 use entities::document::{Document, DocumentError, DocumentId, SheetKind};
+use entities::encoding::{Decoding, Detection};
 use entities::menu::{fill_menu, ContextMenuTarget, MenuItem};
 use entities::text::selected_text;
 use serde_json::{json, Value};
@@ -223,16 +224,22 @@ impl Editor {
         };
         let id = self.next_document_id();
         let modified = self.gateways.file_system.modified(&path);
-        let mut text = match Document::from_bytes(id, &path, bytes, modified) {
-            Ok(doc) => doc,
-            Err(DocumentError::Binary) => {
-                self.notify(self.tr_args(
-                    "{path} looks like a binary file",
-                    &[("path", &path.display())],
-                ));
-                return;
-            }
+        // As text, not as hexadecimal: a binary picture stays a picture.
+        let detection = Detection {
+            hexadecimal: false,
+            ..self.detection()
         };
+        let mut text =
+            match Document::from_bytes(id, &path, bytes, modified, Decoding::Detect(detection)) {
+                Ok(doc) => doc,
+                Err(DocumentError::Binary) => {
+                    self.notify(self.tr_args(
+                        "{path} looks like a binary file",
+                        &[("path", &path.display())],
+                    ));
+                    return;
+                }
+            };
         text.syntax = self.gateways.syntaxes.detect(&path, text.first_line());
         text.group = group;
         let index = self.state.active;

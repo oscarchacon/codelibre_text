@@ -308,6 +308,40 @@ fn the_menu_shows_shortcuts_and_check_marks() {
 }
 
 #[test]
+fn the_indentation_and_line_ending_entries_check_the_active_views() {
+    let item = |name: &str, args: serde_json::Value| MenuItem {
+        caption: name.into(),
+        id: None,
+        command: Some(Command::with_args(name, args)),
+        checkbox: true,
+        children: vec![],
+    };
+    let world = World::new()
+        .with_file("/p/a.yaml", "a:\n  b: 1\r\n")
+        .with_menu(MenuItem {
+            caption: "View".into(),
+            id: None,
+            command: None,
+            checkbox: false,
+            children: vec![
+                item("set_setting", json!({ "setting": "tab_size", "value": 2 })),
+                item("set_setting", json!({ "setting": "tab_size", "value": 4 })),
+                item("set_line_ending", json!({ "type": "windows" })),
+                item("set_line_ending", json!({ "type": "unix" })),
+            ],
+        });
+    let mut editor = world.editor();
+    open(&mut editor, "/p/a.yaml");
+    let menu = menu::present(&editor);
+    let checked: Vec<_> = menu[0].children.iter().map(|e| e.checked).collect();
+    assert_eq!(
+        checked,
+        vec![Some(true), Some(false), Some(true), Some(false)],
+        "a tab size guessed on load, the file's line endings"
+    );
+}
+
+#[test]
 fn open_recent_names_its_entries_after_the_history_and_hides_the_rest() {
     let recent = |name: &str, index: usize| MenuItem {
         caption: String::new(),

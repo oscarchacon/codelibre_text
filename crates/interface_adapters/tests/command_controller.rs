@@ -2135,7 +2135,8 @@ fn a_listener_s_settings_and_selection_commands_run_during_the_event() {
     assert!(editor.save_active(false));
     // Done before the next frame: nothing was left for `poll_plugins`.
     assert_eq!(editor.active_document().unwrap().selections().len(), 2);
-    assert_eq!(editor.global_settings().get("tab_size"), Some(&json!(7)));
+    // `set_setting` is view-specific, as in Sublime.
+    assert_eq!(editor.view_settings().get("tab_size"), Some(&json!(7)));
 }
 
 #[test]

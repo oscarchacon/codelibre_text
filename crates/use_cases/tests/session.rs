@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use entities::document::RegionSet;
+use entities::encoding::Encoding;
 use entities::selection::Selection;
 use serde_json::json;
 use test_support::{open, World};
@@ -113,6 +114,7 @@ fn session_document(
         group: 0,
         regions: Vec::new(),
         folds: Vec::new(),
+        encoding: Encoding::Undefined,
     }
 }
 
@@ -203,6 +205,32 @@ fn folds_are_saved_and_come_back_with_the_session() {
 }
 
 #[test]
+fn each_file_comes_back_in_the_encoding_it_had() {
+    // Chosen with Reopen with Encoding: detection alone would read it as UTF-8.
+    let world = World::new()
+        .with_dir("/p")
+        .with_file("/p/a.txt", vec![0xD0, 0xB6]);
+    let mut editor = world.editor_opening(&["/p"]);
+    open(&mut editor, "/p/a.txt");
+    editor.reopen_with_encoding("Western (Windows 1252)");
+    editor.save_session(layout());
+    assert_eq!(saved(&world).documents[0].encoding, Encoding::WINDOWS_1252);
+
+    let mut document = session_document(Some("/p/a.txt"), None, Selection::caret(0));
+    document.encoding = Encoding::WINDOWS_1252;
+    let world = World::new()
+        .with_file("/p/a.txt", vec![0xD0, 0xB6])
+        .with_session(Session {
+            documents: vec![document],
+            ..Default::default()
+        });
+    let editor = world.editor();
+    let doc = editor.active_document().unwrap();
+    assert_eq!(doc.text, "\u{d0}\u{b6}");
+    assert_eq!(doc.encoding, Encoding::WINDOWS_1252);
+}
+
+#[test]
 fn the_session_is_not_restored_without_hot_exit() {
     let world = World::new()
         .with_preferences(json!({ "hot_exit": false }))
@@ -242,6 +270,7 @@ fn listeners_hear_on_load_for_the_files_of_the_session() {
         group: 0,
         regions: Vec::new(),
         folds: Vec::new(),
+        encoding: Encoding::Undefined,
     };
     let session = Session {
         folders: vec![],

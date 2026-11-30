@@ -5,6 +5,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use entities::document::{Document, DocumentId, LineEnding};
+use entities::encoding::{Detection, Encoding};
 use entities::find::FindOptions;
 use entities::keymap::Keymap;
 use entities::layout::Layout;
@@ -351,6 +352,19 @@ impl Editor {
             LineEnding::Unix
         };
         LineEnding::from_setting(self.global_settings().str("default_line_ending"), system)
+    }
+
+    /// How files are read: `fallback_encoding` and `enable_hexadecimal_encoding`.
+    pub(crate) fn detection(&self) -> Detection {
+        let settings = self.global_settings();
+        let defaults = Detection::default();
+        Detection {
+            fallback: settings
+                .str("fallback_encoding")
+                .and_then(Encoding::from_name)
+                .unwrap_or(defaults.fallback),
+            hexadecimal: settings.bool("enable_hexadecimal_encoding", defaults.hexadecimal),
+        }
     }
 
     /// Settings for the active document (including its syntax-specific settings).

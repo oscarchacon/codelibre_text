@@ -53,11 +53,13 @@
 	{ "caption": "Find: Find in Files…", "command": "show_panel", "args": { "panel": "find_in_files" } },
 	{ "caption": "Find: Cancel Find in Files", "command": "cancel_find" },
 
-	{ "caption": "Indentation: Convert to Spaces", "command": "expand_tabs" },
-	{ "caption": "Indentation: Convert to Tabs", "command": "unexpand_tabs" },
+	{ "caption": "Indentation: Convert to Spaces", "command": "expand_tabs", "args": { "set_translate_tabs": true } },
+	{ "caption": "Indentation: Convert to Tabs", "command": "unexpand_tabs", "args": { "set_translate_tabs": true } },
+	{ "caption": "Indentation: Detect", "command": "detect_indentation" },
 	{ "caption": "Indentation: Toggle Translate Tabs to Spaces", "command": "toggle_setting", "args": { "setting": "translate_tabs_to_spaces" } },
 	{ "caption": "Line Endings: Windows (CRLF)", "command": "set_line_ending", "args": { "type": "windows" } },
 	{ "caption": "Line Endings: Unix (LF)", "command": "set_line_ending", "args": { "type": "unix" } },
+	{ "caption": "Line Endings: Mac OS 9 (CR)", "command": "set_line_ending", "args": { "type": "cr" } },
 
 	{ "caption": "Convert Case: Upper Case", "command": "upper_case" },
 	{ "caption": "Convert Case: Lower Case", "command": "lower_case" },

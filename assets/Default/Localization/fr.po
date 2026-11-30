@@ -741,8 +741,16 @@ msgid "This view is read only"
 msgstr "Cette vue est en lecture seule"
 
 #: crates/use_cases/src/saving.rs
+msgid "{name} is not valid hexadecimal: it was not saved"
+msgstr "{name} n'est pas un hexadécimal valide : non enregistré"
+
+#: crates/use_cases/src/saving.rs
 msgid "Saved {path}"
 msgstr "Enregistré : {path}"
+
+#: crates/use_cases/src/saving.rs
+msgid "Not every character can be written in {encoding}: saved as UTF-8"
+msgstr "Tous les caractères ne peuvent pas être écrits en {encoding} : enregistré en UTF-8"
 
 #: crates/use_cases/src/search.rs
 msgid "Set Syntax: {syntax}"
@@ -1453,6 +1461,250 @@ msgstr "Ouvrir un fichier récent"
 #: assets/Default/Main.sublime-menu
 msgid "Clear Items"
 msgstr "Effacer les éléments"
+
+#: assets/Default/Main.sublime-menu
+msgid "Indentation"
+msgstr "Indentation"
+
+#: assets/Default/Main.sublime-menu
+msgid "Indent Using Spaces"
+msgstr "Indenter avec des espaces"
+
+#: assets/Default/Main.sublime-menu
+msgid "Tab Width: 1"
+msgstr "Largeur de tabulation : 1"
+
+#: assets/Default/Main.sublime-menu
+msgid "Tab Width: 2"
+msgstr "Largeur de tabulation : 2"
+
+#: assets/Default/Main.sublime-menu
+msgid "Tab Width: 3"
+msgstr "Largeur de tabulation : 3"
+
+#: assets/Default/Main.sublime-menu
+msgid "Tab Width: 4"
+msgstr "Largeur de tabulation : 4"
+
+#: assets/Default/Main.sublime-menu
+msgid "Tab Width: 5"
+msgstr "Largeur de tabulation : 5"
+
+#: assets/Default/Main.sublime-menu
+msgid "Tab Width: 6"
+msgstr "Largeur de tabulation : 6"
+
+#: assets/Default/Main.sublime-menu
+msgid "Tab Width: 7"
+msgstr "Largeur de tabulation : 7"
+
+#: assets/Default/Main.sublime-menu
+msgid "Tab Width: 8"
+msgstr "Largeur de tabulation : 8"
+
+#: assets/Default/Main.sublime-menu
+msgid "Guess Settings From Buffer"
+msgstr "Déduire du contenu"
+
+#: assets/Default/Main.sublime-menu
+msgid "Convert Indentation to Spaces"
+msgstr "Convertir l’indentation en espaces"
+
+#: assets/Default/Main.sublime-menu
+msgid "Convert Indentation to Tabs"
+msgstr "Convertir l’indentation en tabulations"
+
+#: assets/Default/Main.sublime-menu
+msgid "Line Endings"
+msgstr "Fins de ligne"
+
+#: assets/Default/Main.sublime-menu
+msgid "Windows"
+msgstr "Windows"
+
+#: assets/Default/Main.sublime-menu
+msgid "Unix"
+msgstr "Unix"
+
+#: assets/Default/Main.sublime-menu
+msgid "Mac OS 9"
+msgstr "Mac OS 9"
+
+#: assets/Default/Default.sublime-commands
+msgid "Indentation: Detect"
+msgstr "Indentation : Détecter"
+
+#: assets/Default/Default.sublime-commands
+msgid "Line Endings: Mac OS 9 (CR)"
+msgstr "Fins de ligne : Mac OS 9 (CR)"
+
+#: assets/Default/Main.sublime-menu
+msgid "Reopen with Encoding"
+msgstr "Rouvrir avec l’encodage"
+
+#: assets/Default/Main.sublime-menu
+msgid "UTF-8"
+msgstr "UTF-8"
+
+#: assets/Default/Main.sublime-menu
+msgid "UTF-16 LE"
+msgstr "UTF-16 LE"
+
+#: assets/Default/Main.sublime-menu
+msgid "UTF-16 BE"
+msgstr "UTF-16 BE"
+
+#: assets/Default/Main.sublime-menu
+msgid "Arabic (ISO 8859-6)"
+msgstr "Arabe (ISO 8859-6)"
+
+#: assets/Default/Main.sublime-menu
+msgid "Arabic (Windows 1256)"
+msgstr "Arabe (Windows 1256)"
+
+#: assets/Default/Main.sublime-menu
+msgid "Baltic (ISO 8859-4)"
+msgstr "Balte (ISO 8859-4)"
+
+#: assets/Default/Main.sublime-menu
+msgid "Baltic (Windows 1257)"
+msgstr "Balte (Windows 1257)"
+
+#: assets/Default/Main.sublime-menu
+msgid "Celtic (ISO 8859-14)"
+msgstr "Celtique (ISO 8859-14)"
+
+#: assets/Default/Main.sublime-menu
+msgid "Central European (ISO 8859-2)"
+msgstr "Europe centrale (ISO 8859-2)"
+
+#: assets/Default/Main.sublime-menu
+msgid "Central European (Mac)"
+msgstr "Europe centrale (Mac)"
+
+#: assets/Default/Main.sublime-menu
+msgid "Central European (Windows 1250)"
+msgstr "Europe centrale (Windows 1250)"
+
+#: assets/Default/Main.sublime-menu
+msgid "Chinese (GB18030)"
+msgstr "Chinois (GB18030)"
+
+#: assets/Default/Main.sublime-menu
+msgid "Cyrillic (ISO 8859-5)"
+msgstr "Cyrillique (ISO 8859-5)"
+
+#: assets/Default/Main.sublime-menu
+msgid "Cyrillic (KOI8-R)"
+msgstr "Cyrillique (KOI8-R)"
+
+#: assets/Default/Main.sublime-menu
+msgid "Cyrillic (KOI8-U)"
+msgstr "Cyrillique (KOI8-U)"
+
+#: assets/Default/Main.sublime-menu
+msgid "Cyrillic (Windows 1251)"
+msgstr "Cyrillique (Windows 1251)"
+
+#: assets/Default/Main.sublime-menu
+msgid "Cyrillic (Windows 866)"
+msgstr "Cyrillique (Windows 866)"
+
+#: assets/Default/Main.sublime-menu
+msgid "DOS (CP 437)"
+msgstr "DOS (CP 437)"
+
+#: assets/Default/Main.sublime-menu
+msgid "Estonian (ISO 8859-13)"
+msgstr "Estonien (ISO 8859-13)"
+
+#: assets/Default/Main.sublime-menu
+msgid "Greek (ISO 8859-7)"
+msgstr "Grec (ISO 8859-7)"
+
+#: assets/Default/Main.sublime-menu
+msgid "Greek (Windows 1253)"
+msgstr "Grec (Windows 1253)"
+
+#: assets/Default/Main.sublime-menu
+msgid "Hebrew (CP 862)"
+msgstr "Hébreu (CP 862)"
+
+#: assets/Default/Main.sublime-menu
+msgid "Hebrew (ISO 8859-8)"
+msgstr "Hébreu (ISO 8859-8)"
+
+#: assets/Default/Main.sublime-menu
+msgid "Hebrew (Windows 1255)"
+msgstr "Hébreu (Windows 1255)"
+
+#: assets/Default/Main.sublime-menu
+msgid "Nordic (ISO 8859-10)"
+msgstr "Nordique (ISO 8859-10)"
+
+#: assets/Default/Main.sublime-menu
+msgid "Nordic (Windows 865)"
+msgstr "Nordique (Windows 865)"
+
+#: assets/Default/Main.sublime-menu
+msgid "Romanian (ISO 8859-16)"
+msgstr "Roumain (ISO 8859-16)"
+
+#: assets/Default/Main.sublime-menu
+msgid "Turkish (ISO 8859-9)"
+msgstr "Turc (ISO 8859-9)"
+
+#: assets/Default/Main.sublime-menu
+msgid "Turkish (Windows 1254)"
+msgstr "Turc (Windows 1254)"
+
+#: assets/Default/Main.sublime-menu
+msgid "Vietnamese (Windows 1258)"
+msgstr "Vietnamien (Windows 1258)"
+
+#: assets/Default/Main.sublime-menu
+msgid "Western (ISO 8859-1)"
+msgstr "Europe occidentale (ISO 8859-1)"
+
+#: assets/Default/Main.sublime-menu
+msgid "Western (ISO 8859-15)"
+msgstr "Europe occidentale (ISO 8859-15)"
+
+#: assets/Default/Main.sublime-menu
+msgid "Western (ISO 8859-3)"
+msgstr "Europe occidentale (ISO 8859-3)"
+
+#: assets/Default/Main.sublime-menu
+msgid "Western (Mac Roman)"
+msgstr "Europe occidentale (Mac Roman)"
+
+#: assets/Default/Main.sublime-menu
+msgid "Western (Windows 1252)"
+msgstr "Europe occidentale (Windows 1252)"
+
+#: assets/Default/Main.sublime-menu
+msgid "Hexadecimal"
+msgstr "Hexadécimal"
+
+#: assets/Default/Main.sublime-menu
+msgid "Save with Encoding"
+msgstr "Enregistrer avec l’encodage"
+
+#: assets/Default/Main.sublime-menu
+msgid "UTF-8 with BOM"
+msgstr "UTF-8 avec BOM"
+
+#: assets/Default/Main.sublime-menu
+msgid "UTF-16 LE with BOM"
+msgstr "UTF-16 LE avec BOM"
+
+#: assets/Default/Main.sublime-menu
+msgid "UTF-16 BE with BOM"
+msgstr "UTF-16 BE avec BOM"
+
+#: crates/use_cases/src/encodings.rs
+msgid "Unknown encoding: {encoding}"
+msgstr "Encodage inconnu : {encoding}"
 
 #: crates/use_cases/src/recent.rs
 msgid "{path} is not a folder any more"

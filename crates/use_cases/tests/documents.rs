@@ -3,8 +3,9 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use entities::document::{LineEnding, SheetKind};
+use entities::document::{Encoding, LineEnding, SheetKind};
 use entities::selection::Selection;
+use serde_json::json;
 use test_support::{active_text, open, status, World};
 use use_cases::editing::TextCommand;
 use use_cases::editor::{CloseChoice, PendingClose};
@@ -80,12 +81,68 @@ fn opening_a_missing_path_starts_an_empty_buffer_for_it() {
 }
 
 #[test]
-fn binary_files_are_not_opened() {
+fn binary_files_open_as_hexadecimal() {
     let world = World::new().with_file("/p/app.exe", vec![b'M', b'Z', 0, 0]);
+    let mut editor = world.editor();
+    assert!(editor.open_file(Path::new("/p/app.exe")));
+    assert_eq!(active_text(&editor), "4d5a 0000");
+    let doc = editor.active_document().unwrap();
+    assert_eq!(doc.encoding, Encoding::Hexadecimal);
+}
+
+#[test]
+fn binary_files_are_not_opened_without_hexadecimal_encoding() {
+    let world = World::new()
+        .with_file("/p/app.exe", vec![b'M', b'Z', 0, 0])
+        .with_preferences(json!({ "enable_hexadecimal_encoding": false }));
     let mut editor = world.editor();
     assert!(!editor.open_file(Path::new("/p/app.exe")));
     assert!(status(&editor).contains("binary"));
     assert_eq!(names(&editor), vec!["untitled"]);
+}
+
+#[test]
+fn utf16_files_open() {
+    let world = World::new().with_file("/p/a.txt", vec![0xFF, 0xFE, b'h', 0, b'i', 0]);
+    let mut editor = world.editor();
+    assert!(editor.open_file(Path::new("/p/a.txt")));
+    assert_eq!(active_text(&editor), "hi");
+    let doc = editor.active_document().unwrap();
+    assert_eq!(doc.encoding, Encoding::Utf16LeWithBom);
+}
+
+#[test]
+fn files_that_are_not_utf8_are_read_in_the_fallback_encoding() {
+    let world = World::new().with_file("/p/a.txt", vec![b'a', 0xE9]);
+    let mut editor = world.editor();
+    open(&mut editor, "/p/a.txt");
+    assert_eq!(active_text(&editor), "a\u{e9}");
+    assert_eq!(
+        editor.active_document().unwrap().encoding.label(),
+        "Western (Windows 1252)"
+    );
+
+    let world = World::new()
+        .with_file("/p/a.txt", vec![0xC0, 0xE1])
+        .with_preferences(json!({ "fallback_encoding": "Cyrillic (Windows 1251)" }));
+    let mut editor = world.editor();
+    open(&mut editor, "/p/a.txt");
+    assert_eq!(active_text(&editor), "\u{410}\u{431}");
+}
+
+#[test]
+fn a_reload_reads_the_file_in_the_encoding_it_is_in() {
+    let world = World::new().with_file("/p/a.txt", vec![b'a', 0, b'b', 0]);
+    let mut editor = world.editor();
+    open(&mut editor, "/p/a.txt");
+    assert_eq!(
+        editor.active_document().unwrap().encoding,
+        Encoding::Utf16Le
+    );
+    // UTF-16 with no zero byte to tell it by: read as UTF-16 still.
+    world.disk.put("/p/a.txt", vec![0x2D, 0x4E]);
+    editor.revert_active_document();
+    assert_eq!(active_text(&editor), "\u{4e2d}");
 }
 
 #[test]

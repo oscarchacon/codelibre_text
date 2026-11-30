@@ -3,11 +3,14 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use crate::encoding::{self, Decoding, EncodeError};
 use crate::folding::merge_folds;
 use crate::selection::{self, Selection};
 use crate::text::char_to_byte;
 use crate::undo::{EditKind, UndoEdit, UndoHistory};
 use crate::view_geometry::ViewGeometry;
+
+pub use crate::encoding::Encoding;
 
 pub type DocumentId = u64;
 
@@ -18,14 +21,17 @@ pub const UNTITLED: &str = "untitled";
 pub enum LineEnding {
     Unix,
     Windows,
+    /// Classic Mac OS: a lone carriage return (Sublime's "CR").
+    Cr,
 }
 
 impl LineEnding {
-    /// Parses Sublime's `default_line_ending` values (`"system"`, `"windows"`, `"unix"`).
+    /// Parses Sublime's `default_line_ending` values (`"system"`, `"windows"`, `"unix"`, `"cr"`).
     pub fn from_setting(value: Option<&str>, system: LineEnding) -> Self {
         match value {
             Some("windows") => LineEnding::Windows,
             Some("unix") | Some("mac") => LineEnding::Unix,
+            Some("cr") => LineEnding::Cr,
             _ => system,
         }
     }
@@ -34,26 +40,17 @@ impl LineEnding {
         match self {
             LineEnding::Unix => "Unix",
             LineEnding::Windows => "Windows",
+            LineEnding::Cr => "CR",
         }
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Encoding {
-    Utf8,
-    Utf8WithBom,
-    /// Files that are not valid UTF-8 are read as ISO-8859-1.
-    Latin1,
-}
-
-impl Encoding {
-    pub fn label(self) -> &'static str {
-        match self {
-            Encoding::Utf8 => "UTF-8",
-            Encoding::Utf8WithBom => "UTF-8 with BOM",
-            Encoding::Latin1 => "Western (ISO 8859-1)",
-        }
-    }
+/// A file's bytes for saving it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Encoded {
+    pub bytes: Vec<u8>,
+    /// The encoding the text could not be written in (it was written as UTF-8 instead).
+    pub fell_back_from: Option<Encoding>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -248,7 +245,7 @@ impl Document {
             saved_text: String::new(),
             line_ending,
             saved_line_ending: line_ending,
-            encoding: Encoding::Utf8,
+            encoding: Encoding::Undefined,
             syntax: "Plain Text".into(),
             modified_at: None,
             group: 0,
@@ -297,23 +294,25 @@ impl Document {
         doc
     }
 
-    /// A document for a file's contents: detects the encoding and line endings.
+    /// A document for a file's contents, read as `decoding` says (detecting the encoding, or in
+    /// one given), with its line endings detected.
     pub fn from_bytes(
         id: DocumentId,
         path: &Path,
         bytes: Vec<u8>,
         modified_at: Option<SystemTime>,
+        decoding: Decoding,
     ) -> Result<Self, DocumentError> {
-        if bytes.iter().take(8192).any(|&b| b == 0) {
-            return Err(DocumentError::Binary);
-        }
-        let (text, encoding) = decode(bytes);
+        let (text, encoding) =
+            encoding::decode(&bytes, decoding).map_err(|_| DocumentError::Binary)?;
         let line_ending = if text.contains("\r\n") {
             LineEnding::Windows
+        } else if text.contains('\r') {
+            LineEnding::Cr
         } else {
             LineEnding::Unix
         };
-        let text = text.replace("\r\n", "\n");
+        let text = text.replace("\r\n", "\n").replace('\r', "\n");
         let mut doc = Self::new_untitled(id, line_ending);
         doc.saved_text = text.clone();
         doc.text = text;
@@ -323,27 +322,43 @@ impl Document {
         Ok(doc)
     }
 
-    /// The bytes to write to disk, with the original line endings and encoding.
-    /// Latin-1 files that now contain other characters become UTF-8.
-    pub fn to_bytes(&mut self) -> Vec<u8> {
-        let text = match self.line_ending {
-            LineEnding::Windows => self.text.replace('\n', "\r\n"),
-            LineEnding::Unix => self.text.clone(),
+    /// The bytes to write to disk, with its line endings, in its encoding: `default_encoding`
+    /// when it has none (`Undefined`; it takes that one once the text is not plain ASCII). Text
+    /// its encoding cannot hold is written as UTF-8, which becomes its encoding (Sublime does
+    /// the same): [`Encoded::fell_back_from`] says so.
+    pub fn to_bytes(&mut self, default_encoding: Encoding) -> Result<Encoded, EncodeError> {
+        let text = match (self.encoding, self.line_ending) {
+            (Encoding::Hexadecimal, _) | (_, LineEnding::Unix) => self.text.clone(),
+            (_, LineEnding::Windows) => self.text.replace('\n', "\r\n"),
+            (_, LineEnding::Cr) => self.text.replace('\n', "\r"),
         };
-        match self.encoding {
-            Encoding::Utf8 => text.into_bytes(),
-            Encoding::Utf8WithBom => {
-                let mut bytes = vec![0xEF, 0xBB, 0xBF];
-                bytes.extend(text.into_bytes());
-                bytes
+        // Plain ASCII stays `Undefined` while the default writes it as it is.
+        let keeps_ascii = matches!(default_encoding, Encoding::Utf8 | Encoding::Legacy(_));
+        let wanted = match self.encoding {
+            Encoding::Undefined if text.is_ascii() && keeps_ascii => Encoding::Undefined,
+            Encoding::Undefined => default_encoding,
+            encoding => encoding,
+        };
+        let in_wanted = match wanted {
+            Encoding::Undefined => encoding::encode(&text, default_encoding),
+            _ => encoding::encode(&text, wanted),
+        };
+        match in_wanted {
+            Ok(bytes) => {
+                self.encoding = wanted;
+                Ok(Encoded {
+                    bytes,
+                    fell_back_from: None,
+                })
             }
-            Encoding::Latin1 if text.chars().all(|c| (c as u32) < 256) => {
-                text.chars().map(|c| c as u8).collect()
-            }
-            Encoding::Latin1 => {
+            Err(EncodeError::Unrepresentable) => {
                 self.encoding = Encoding::Utf8;
-                text.into_bytes()
+                Ok(Encoded {
+                    bytes: text.into_bytes(),
+                    fell_back_from: Some(wanted),
+                })
             }
+            Err(e) => Err(e),
         }
     }
 
@@ -1182,20 +1197,4 @@ fn position_of(text: &str, byte: usize) -> (usize, usize) {
         before.matches('\n').count(),
         before[line_start..].chars().count(),
     )
-}
-
-fn decode(bytes: Vec<u8>) -> (String, Encoding) {
-    if let Some(rest) = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]) {
-        return (
-            String::from_utf8_lossy(rest).into_owned(),
-            Encoding::Utf8WithBom,
-        );
-    }
-    match String::from_utf8(bytes) {
-        Ok(text) => (text, Encoding::Utf8),
-        Err(e) => (
-            e.into_bytes().into_iter().map(char::from).collect(),
-            Encoding::Latin1,
-        ),
-    }
 }

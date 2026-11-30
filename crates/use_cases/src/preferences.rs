@@ -20,6 +20,29 @@ impl Editor {
         self.state.settings.set_override(key, value);
     }
 
+    /// The `toggle_setting` command: flips a boolean setting of the active view, as Sublime does
+    /// (the window's, for this session, when there is no view).
+    pub fn toggle_view_setting(&mut self, key: &str) {
+        let current = self.view_settings().bool(key, false);
+        self.set_view_setting(key, Value::Bool(!current));
+    }
+
+    /// The `set_setting` command: a setting of the active view (the window's, for this session,
+    /// when there is no view).
+    pub fn set_view_setting(&mut self, key: &str, value: Value) {
+        match self.active_document().map(|d| d.id) {
+            Some(id) => {
+                self.state
+                    .plugins
+                    .view_settings
+                    .entry(id)
+                    .or_default()
+                    .insert(key.to_string(), value);
+            }
+            None => self.set_setting(key, value),
+        }
+    }
+
     /// Writes a setting to the user's `Preferences.sublime-settings` (`Value::Null` removes it).
     pub fn persist_setting(&mut self, key: &str, value: Value) {
         let mut values = self.gateways.resources.read_user_settings();
