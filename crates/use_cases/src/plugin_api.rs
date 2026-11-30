@@ -8,6 +8,7 @@
 use entities::build::expand_variables;
 use entities::command::Command;
 use entities::document::{Document, DocumentId, LineEnding, RegionSet, SheetKind};
+use entities::encoding::Encoding;
 use entities::find::{self, FindOptions};
 use entities::layout::Layout;
 use entities::selection::Selection;
@@ -968,6 +969,14 @@ impl Editor {
                 Value::Null
             }
             "view_encoding" => json!(doc.encoding.label()),
+            // `view.set_encoding(name)`: the encoding the next save writes (an unknown name
+            // changes nothing, as in Sublime).
+            "view_set_encoding" => {
+                if let Some(encoding) = Encoding::from_name(a.str(1)?) {
+                    doc.encoding = encoding;
+                }
+                Value::Null
+            }
             "view_line_endings" => json!(doc.line_ending.label()),
             "view_set_line_endings" => {
                 doc.line_ending =

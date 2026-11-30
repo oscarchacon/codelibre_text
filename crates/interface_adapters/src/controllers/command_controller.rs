@@ -643,13 +643,14 @@ fn run_command(editor: &mut Editor, view: &mut ViewState, command: &Command) {
             run(editor, view, &show);
         }
         "save" => {
-            editor.save_active(false);
+            editor.save_with_encoding(command.str_arg("encoding"));
         }
         "prompt_save_as" => {
             editor.save_active(true);
         }
         "save_all" => editor.save_all(),
         "revert" => editor.revert_active_document(),
+        "reopen" => editor.reopen_with_encoding(command.str_arg("encoding")),
         "close" | "close_file" => editor.close_active_document(),
         "close_all" => editor.close_all_documents(),
         "close_window" => view.request(ViewRequest::CloseWindow),
@@ -1074,11 +1075,13 @@ fn run_editing_command(editor: &mut Editor, command: &Command) {
         "title_case" => editor.run_text_command(TextCommand::ChangeCase(Case::Title)),
         "swap_case" => editor.run_text_command(TextCommand::ChangeCase(Case::Swap)),
         "transpose" => editor.run_text_command(TextCommand::Transpose),
-        "expand_tabs" => {
-            editor.run_text_command(TextCommand::ConvertIndentation { to_spaces: true })
-        }
-        "unexpand_tabs" => {
-            editor.run_text_command(TextCommand::ConvertIndentation { to_spaces: false })
+        "expand_tabs" | "unexpand_tabs" => {
+            let to_spaces = command.name == "expand_tabs";
+            editor.run_text_command(TextCommand::ConvertIndentation { to_spaces });
+            // The menu's and the palette's: the view indents that way from then on.
+            if command.bool_arg("set_translate_tabs", false) {
+                editor.set_view_setting("translate_tabs_to_spaces", to_spaces.into());
+            }
         }
         "trim_trailing_white_space" => {
             editor.run_text_command(TextCommand::TrimTrailingWhitespace {
@@ -1151,6 +1154,8 @@ const EDITOR_COMMANDS: &[&str] = &[
     "set_setting",
     "set_file_type",
     "set_line_ending",
+    "set_encoding",
+    "detect_indentation",
     "next_field",
     "prev_field",
     "clear_fields",
@@ -1186,10 +1191,10 @@ fn run_editor_command(editor: &mut Editor, command: &Command) {
         "increase_font_size" => editor.change_font_size(1.0),
         "decrease_font_size" => editor.change_font_size(-1.0),
         "reset_font_size" => editor.reset_font_size(),
-        "toggle_setting" => editor.toggle_setting(command.str_arg("setting")),
+        "toggle_setting" => editor.toggle_view_setting(command.str_arg("setting")),
         "set_setting" => {
             let value = command.args.get("value").cloned().unwrap_or_default();
-            editor.set_setting(command.str_arg("setting"), value);
+            editor.set_view_setting(command.str_arg("setting"), value);
         }
         "set_file_type" => editor.set_syntax(command.str_arg("syntax")),
         "next_field" => editor.move_to_snippet_field(true),
@@ -1203,6 +1208,8 @@ fn run_editor_command(editor: &mut Editor, command: &Command) {
                 editor.log(&format!("add_jump_record: {e}\n"));
             }
         }
+        "set_encoding" => editor.set_encoding(command.str_arg("encoding")),
+        "detect_indentation" => editor.detect_indentation(),
         "set_line_ending" => {
             let system = if cfg!(windows) {
                 LineEnding::Windows
@@ -1242,7 +1249,7 @@ const DOCUMENT_COMMANDS: &[&str] = &[
 fn run_document_command(editor: &mut Editor, command: &Command) {
     match command.name.as_str() {
         "save" => {
-            editor.save_active(false);
+            editor.save_with_encoding(command.str_arg("encoding"));
         }
         "prompt_save_as" => {
             editor.save_active(true);

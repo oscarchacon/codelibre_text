@@ -754,3 +754,41 @@ fn multi_selected_tabs_as_drawn() {
     checks.click_with(Modifiers::SHIFT, PointerButton::Primary, 555.0, 43.0);
     checks.shot("t07_shift_click_last_tab");
 }
+
+#[test]
+#[ignore = "draws the window with a GPU; run by hand and look at target/tmp/gui-checks"]
+fn indentation_and_line_endings_as_drawn() {
+    let data = tempfile::tempdir().unwrap();
+    let files = tempfile::tempdir().unwrap();
+    write_profile(data.path());
+    // Two spaces: guessed on load, the status bar's indentation says "Spaces: 2".
+    let yaml = files.path().join("config.yaml");
+    std::fs::write(&yaml, "name: app\n  port: 8080\n    debug: true\n").unwrap();
+    // Tabs: the tab size stays the default (4), the status bar says "Tab Size: 4".
+    let c = files.path().join("main.c");
+    std::fs::write(&c, "int main() {\n\treturn 0;\n}\n").unwrap();
+    // Classic Mac line endings: the status bar's line ending says "CR".
+    let old = files.path().join("old.txt");
+    std::fs::write(&old, "one\rtwo\rthree\r").unwrap();
+
+    let mut checks = start(data.path(), vec![yaml, c, old]);
+    // The first file (config.yaml) is active and was guessed as two spaces.
+    checks.shot("i01_two_spaces_guessed");
+    // main.c is indented with tabs: the tab size stays the default.
+    checks.click(165.0, 85.0);
+    checks.shot("i02_tabs_keep_the_tab_size");
+    // old.txt uses classic Mac line endings.
+    checks.click(165.0, 107.0);
+    checks.shot("i03_cr_line_endings");
+
+    // View > Indentation: "Indent Using Spaces" and "Tab Width: 2" are checked for config.yaml
+    // (the menu bar's View is the fifth entry; the coordinates are approximate).
+    checks.click(165.0, 63.0);
+    checks.click(223.0, 11.0);
+    checks.shot("i04_view_menu");
+    // The Indentation submenu, and then the Line Endings submenu (Unix checked).
+    checks.hover(300.0, 140.0);
+    checks.shot("i05_indentation_submenu");
+    checks.hover(300.0, 164.0);
+    checks.shot("i06_line_endings_submenu");
+}

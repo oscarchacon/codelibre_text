@@ -8,12 +8,15 @@
 
 pub mod build;
 pub mod clipboard;
+mod code_pages;
 pub mod command;
 pub mod completion;
 pub mod document;
 pub mod drag_select;
+pub mod encoding;
 pub mod find;
 pub mod find_in_files;
+pub mod indentation;
 pub mod folding;
 pub mod jump_history;
 pub mod keymap;
