@@ -12,7 +12,7 @@ against the controllers) or a command class in `assets/python`; a setting, when 
 (by hand: `theme` and `margin` match other things and are not read; `auto_match_enabled` is read by the keymaps'
 contexts). The first count, on 2026-10-26 by a looser method, was 88 / 287 commands and 17 / 200 settings.
 
-Totals: **176 / 285** commands handled, **50 / 200** settings read.
+Totals: **178 / 285** commands handled, **50 / 200** settings read.
 
 "Native" = built into `sublime_text.exe` (`docs/sublime-native-commands.md`); "Python" = a command of Sublime's
 `Default` package, to port as a Rust use case (Sublime's `Default` is not loaded as a plugin).
@@ -32,7 +32,7 @@ files and folders, `toggle_minimap`, `toggle_menu`, `open_url`, build systems, c
 
 | Feature | Missing commands | Origin | Roadmap |
 |---|---|---|---|
-| Encoding | `set_encoding`, `reopen` (with `encoding`), `detect_indentation` | native | 3 |
+| Encoding | `detect_indentation` (`set_encoding`, `reopen {encoding}` and `save {encoding}` done 2026-11-30) | native | 3 |
 | Text editing | `wrap_lines` (Alt+Q), `close_tag`, `auto_indent_tag`, `wrap_block`, `toggle_overwrite` (`overwrite`), `scroll_lines` (Ctrl+Up/Down), `show_at_center`, `sort_selection`, `permute_selection`, `convert_ident_case`, `arithmetic`, `rot13`, `encode_html_entities` | native / py | 5 |
 | Selection | `expand_selection_to_paragraph`, `expand_selection` with `to: scope / tag` (the rest is done), `invert_selection` | native | 5 |
 | Bookmarks | `toggle_bookmark`, `next_bookmark`, `prev_bookmark`, `clear_bookmarks`, `select_all_bookmarks`, `select_bookmark` | native | 5 |

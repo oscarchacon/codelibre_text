@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use entities::document::RegionSet;
+use entities::encoding::Encoding;
 use entities::layout::Layout;
 use entities::selection::Selection;
 use serde::{Deserialize, Serialize};
@@ -79,6 +80,9 @@ struct SessionFileDocument {
     /// Its folded regions (chars).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     folds: Vec<(usize, usize)>,
+    /// Its encoding by Sublime's name (`view.encoding()`); none: `Undefined`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    encoding: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -113,6 +117,10 @@ impl From<&Session> for SessionFile {
                     group: d.group,
                     regions: d.regions.iter().map(region_to_file).collect(),
                     folds: d.folds.clone(),
+                    encoding: match d.encoding {
+                        Encoding::Undefined => String::new(),
+                        encoding => encoding.label().to_string(),
+                    },
                 })
                 .collect(),
             active: session.active,
@@ -142,6 +150,7 @@ impl From<SessionFile> for Session {
                     group: d.group,
                     regions: d.regions.into_iter().map(region_from_file).collect(),
                     folds: d.folds,
+                    encoding: Encoding::from_name(&d.encoding).unwrap_or(Encoding::Undefined),
                 })
                 .collect(),
             active: file.active,

@@ -643,13 +643,14 @@ fn run_command(editor: &mut Editor, view: &mut ViewState, command: &Command) {
             run(editor, view, &show);
         }
         "save" => {
-            editor.save_active(false);
+            editor.save_with_encoding(command.str_arg("encoding"));
         }
         "prompt_save_as" => {
             editor.save_active(true);
         }
         "save_all" => editor.save_all(),
         "revert" => editor.revert_active_document(),
+        "reopen" => editor.reopen_with_encoding(command.str_arg("encoding")),
         "close" | "close_file" => editor.close_active_document(),
         "close_all" => editor.close_all_documents(),
         "close_window" => view.request(ViewRequest::CloseWindow),
@@ -1151,6 +1152,7 @@ const EDITOR_COMMANDS: &[&str] = &[
     "set_setting",
     "set_file_type",
     "set_line_ending",
+    "set_encoding",
     "next_field",
     "prev_field",
     "clear_fields",
@@ -1203,6 +1205,7 @@ fn run_editor_command(editor: &mut Editor, command: &Command) {
                 editor.log(&format!("add_jump_record: {e}\n"));
             }
         }
+        "set_encoding" => editor.set_encoding(command.str_arg("encoding")),
         "set_line_ending" => {
             let system = if cfg!(windows) {
                 LineEnding::Windows
@@ -1242,7 +1245,7 @@ const DOCUMENT_COMMANDS: &[&str] = &[
 fn run_document_command(editor: &mut Editor, command: &Command) {
     match command.name.as_str() {
         "save" => {
-            editor.save_active(false);
+            editor.save_with_encoding(command.str_arg("encoding"));
         }
         "prompt_save_as" => {
             editor.save_active(true);

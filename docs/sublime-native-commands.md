@@ -21,7 +21,7 @@ Classes whose registered name differs from the class: `distraction_free` → `to
 `duplicate_selections` → `duplicate_line`, `remove_all_folders` → `close_folder_list`, `global_*` → the command
 without the prefix (used when no window is open).
 
-## Not implemented in CodeLibre Text (65)
+## Not implemented in CodeLibre Text (63)
 
 | Command | Class (if different) | Arguments / settings it reads |
 |---|---|---|
@@ -60,7 +60,6 @@ without the prefix (used when no window is open).
 | `prev_bookmark` |  |  |
 | `prev_misspelling` |  |  |
 | `prev_modification` |  |  |
-| `reopen` |  |  |
 | `replace_completion_with_auto_complete` |  |  |
 | `replace_completion_with_prev_completion` |  | `insert_best_completion` |
 | `replace_completion_with_tab` |  |  |
@@ -74,7 +73,6 @@ without the prefix (used when no window is open).
 | `scroll_lines` |  | `amount` |
 | `select_all_bookmarks` |  |  |
 | `select_bookmark` |  |  |
-| `set_encoding` |  |  |
 | `set_user_setting` |  |  |
 | `show_attribution` |  |  |
 | `show_changelog` |  |  |
@@ -91,7 +89,7 @@ without the prefix (used when no window is open).
 | `toggle_show_open_files` |  |  |
 | `wrap_lines` |  | `rulers` `wrap_width` |
 
-## Implemented — check the arguments and settings (117)
+## Implemented — check the arguments and settings (119)
 
 Supported since 2026-10-26: `expand_selection {to: smart | line_prev | line_without_eol | line_strict | brackets | indentation}`,
 `copy` / `cut` / `paste` with `copy_with_empty_selection`, `trim_trailing_white_space {only_modified, trim_on_caret}` (and on save
@@ -185,6 +183,7 @@ Still ignored:
 | `redo_or_repeat` |  |  |
 | `reindent` |  | `force_indent` `single_line` |
 | `remove_folder` |  |  |
+| `reopen` | `encoding` |  |
 | `reopen_last_file` |  |  |
 | `replace_completion_with_next_completion` |  | `insert_best_completion` |
 | `reset_font_size` |  | `default_font_size` |
@@ -200,6 +199,7 @@ Still ignored:
 | `select_to_left` |  |  |
 | `select_to_right` |  |  |
 | `set_build_system` |  |  |
+| `set_encoding` | `encoding` |  |
 | `set_file_type` |  |  |
 | `set_layout` |  |  |
 | `set_line_ending` |  |  |

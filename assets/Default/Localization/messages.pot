@@ -52,8 +52,172 @@ msgid "Clear Items"
 msgstr ""
 
 #: assets/Default/Main.sublime-menu
+msgid "Reopen with Encoding"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "UTF-8"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "UTF-16 LE"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "UTF-16 BE"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Arabic (ISO 8859-6)"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Arabic (Windows 1256)"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Baltic (ISO 8859-4)"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Baltic (Windows 1257)"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Celtic (ISO 8859-14)"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Central European (ISO 8859-2)"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Central European (Mac)"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Central European (Windows 1250)"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Chinese (GB18030)"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Cyrillic (ISO 8859-5)"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Cyrillic (KOI8-R)"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Cyrillic (KOI8-U)"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Cyrillic (Windows 1251)"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Cyrillic (Windows 866)"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "DOS (CP 437)"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Estonian (ISO 8859-13)"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Greek (ISO 8859-7)"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Greek (Windows 1253)"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Hebrew (CP 862)"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Hebrew (ISO 8859-8)"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Hebrew (Windows 1255)"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Nordic (ISO 8859-10)"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Nordic (Windows 865)"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Romanian (ISO 8859-16)"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Turkish (ISO 8859-9)"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Turkish (Windows 1254)"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Vietnamese (Windows 1258)"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Western (ISO 8859-1)"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Western (ISO 8859-15)"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Western (ISO 8859-3)"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Western (Mac Roman)"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Western (Windows 1252)"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Hexadecimal"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
 #: crates/frameworks/src/views/dialogs.rs
 msgid "Save"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Save with Encoding"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "UTF-8 with BOM"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "UTF-16 LE with BOM"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "UTF-16 BE with BOM"
 msgstr ""
 
 #: assets/Default/Main.sublime-menu
@@ -1218,6 +1382,10 @@ msgid "{count} package resource failed to load (Help > Package Load Errors)"
 msgid_plural "{count} package resources failed to load (Help > Package Load Errors)"
 msgstr[0] ""
 msgstr[1] ""
+
+#: crates/use_cases/src/encodings.rs
+msgid "Unknown encoding: {encoding}"
+msgstr ""
 
 #: crates/use_cases/src/find_in_files.rs
 msgid "No open folders or files to search"

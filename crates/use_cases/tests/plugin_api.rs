@@ -388,7 +388,11 @@ fn a_plugin_s_edits_in_one_frame_are_one_undo_step() {
     assert!(editor.undo());
     assert_eq!(active_text(&editor), "bcde", "the last frame's edit");
     assert!(editor.undo());
-    assert_eq!(active_text(&editor), "abc", "the first frame's three at once");
+    assert_eq!(
+        active_text(&editor),
+        "abc",
+        "the first frame's three at once"
+    );
 }
 
 #[test]
@@ -578,6 +582,29 @@ fn view_properties() {
         call(&world, &mut editor, "view_encoding", json!([v])),
         Ok(json!("Undefined")),
         "plain ASCII has no encoding of its own"
+    );
+    call(
+        &world,
+        &mut editor,
+        "view_set_encoding",
+        json!([v, "utf-16 be"]),
+    )
+    .unwrap();
+    assert_eq!(
+        call(&world, &mut editor, "view_encoding", json!([v])),
+        Ok(json!("UTF-16 BE"))
+    );
+    call(
+        &world,
+        &mut editor,
+        "view_set_encoding",
+        json!([v, "Klingon"]),
+    )
+    .unwrap();
+    assert_eq!(
+        call(&world, &mut editor, "view_encoding", json!([v])),
+        Ok(json!("UTF-16 BE")),
+        "an unknown encoding changes nothing"
     );
     assert_eq!(
         call(&world, &mut editor, "view_line_endings", json!([v])),

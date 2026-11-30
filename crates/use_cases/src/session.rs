@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use entities::document::{is_image_path, Document, RegionSet};
-use entities::encoding::Decoding;
+use entities::encoding::{Decoding, Encoding};
 use entities::layout::Layout;
 use entities::selection::Selection;
 
@@ -42,6 +42,9 @@ pub struct SessionDocument {
     pub regions: Vec<RegionSet>,
     /// Its folded regions (chars).
     pub folds: Vec<(usize, usize)>,
+    /// The encoding it is read and saved in, as Sublime's session keeps it: one chosen with
+    /// File > Reopen with Encoding is read in again.
+    pub encoding: Encoding,
 }
 
 impl Editor {
@@ -147,7 +150,7 @@ impl Editor {
                         continue;
                     };
                     let modified = self.gateways.file_system.modified(path);
-                    let decoding = Decoding::Detect(self.detection());
+                    let decoding = Decoding::reloading(saved.encoding, self.detection());
                     let Ok(doc) = Document::from_bytes(id, path, bytes, modified, decoding) else {
                         continue;
                     };
@@ -157,6 +160,7 @@ impl Editor {
                 path => {
                     let mut doc = Document::new_untitled(id, self.default_line_ending());
                     doc.path = path.clone();
+                    doc.encoding = saved.encoding;
                     doc
                 }
             };
@@ -208,6 +212,7 @@ fn window_session(
                 group: d.group,
                 regions: d.persistent_regions(),
                 folds: d.folds().to_vec(),
+                encoding: d.encoding,
             })
             .collect(),
         active,

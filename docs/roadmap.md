@@ -177,13 +177,18 @@ in three phases (2026-11-30), each a commit of its own, on `docs/update-gap-anal
   - "Reopen File as Text" on a picture still does not open a binary one (as hexadecimal or otherwise).
   - To check against Sublime: its hexadecimal layout (ours: 16 bytes a line, groups of two bytes, lowercase), what
     `view.encoding()` answers for a new view and plain ASCII (ours: `Undefined`) and what the status bar shows then.
-- [ ] **Phase 2 — Commands and menus**:
+- [x] **Phase 2 — Commands and menus** (2026-11-30; `use_cases/src/encodings.rs`):
   - `save {encoding}` (File > Save with Encoding, 39 entries), `reopen {encoding}` (File > Reopen with Encoding, 36:
-    no "with BOM"; it reads the file again, discarding changes), `set_encoding`; arguments as in
-    `docs/sublime-native-commands.md`.
-  - `view.set_encoding()` in the plugin API (`assets/python/sublime.py` does nothing today) → `plugin_api.rs`.
-  - The session keeps each file's encoding (as Sublime's does), so one chosen with Reopen survives a restart.
-  - The menus' captions (encoding names) translated in every `.po`.
+    no "with BOM"; it reads the file again in that encoding, discarding changes, undoable as a revert, and listeners
+    hear `on_reload`), `set_encoding {encoding}` (the next save's encoding; the text stays). An unknown name changes
+    nothing and the status bar says so.
+  - `view.set_encoding()` in the plugin API (`view_set_encoding`; an unknown name is ignored).
+  - The session keeps each file's encoding (`encoding`, Sublime's name; none for `Undefined`), read again with
+    `Decoding::reloading`, so one chosen with Reopen survives a restart.
+  - The menus' captions (encoding names: the region translated, the code page kept) in every `.po`.
+  - Left for later: Sublime's status bar opens `Encoding.sublime-menu` (Set Encoding / Reopen with Encoding) on a
+    click on the encoding; ours does nothing there yet. Whether Sublime marks the view dirty after `set_encoding` is
+    not checked (ours does not).
 - [ ] **Phase 3 — `detect_indentation`**:
   - The setting (default true): on load, tabs or spaces and `tab_size` from the file's leading white space, as the
     view's own settings; the `detect_indentation` command (View > Indentation > Guess Settings From Buffer).
