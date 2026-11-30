@@ -576,7 +576,8 @@ fn view_properties() {
     );
     assert_eq!(
         call(&world, &mut editor, "view_encoding", json!([v])),
-        Ok(json!("UTF-8"))
+        Ok(json!("Undefined")),
+        "plain ASCII has no encoding of its own"
     );
     assert_eq!(
         call(&world, &mut editor, "view_line_endings", json!([v])),

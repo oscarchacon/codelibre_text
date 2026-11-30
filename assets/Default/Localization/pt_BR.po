@@ -741,8 +741,16 @@ msgid "This view is read only"
 msgstr "Esta visualização é somente leitura"
 
 #: crates/use_cases/src/saving.rs
+msgid "{name} is not valid hexadecimal: it was not saved"
+msgstr "{name} não é hexadecimal válido: não foi salvo"
+
+#: crates/use_cases/src/saving.rs
 msgid "Saved {path}"
 msgstr "Salvo: {path}"
+
+#: crates/use_cases/src/saving.rs
+msgid "Not every character can be written in {encoding}: saved as UTF-8"
+msgstr "Nem todos os caracteres podem ser escritos em {encoding}: salvo como UTF-8"
 
 #: crates/use_cases/src/search.rs
 msgid "Set Syntax: {syntax}"

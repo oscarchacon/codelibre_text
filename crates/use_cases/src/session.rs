@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use entities::document::{is_image_path, Document, RegionSet};
+use entities::encoding::Decoding;
 use entities::layout::Layout;
 use entities::selection::Selection;
 
@@ -146,7 +147,8 @@ impl Editor {
                         continue;
                     };
                     let modified = self.gateways.file_system.modified(path);
-                    let Ok(doc) = Document::from_bytes(id, path, bytes, modified) else {
+                    let decoding = Decoding::Detect(self.detection());
+                    let Ok(doc) = Document::from_bytes(id, path, bytes, modified, decoding) else {
                         continue;
                     };
                     loaded.push(id);

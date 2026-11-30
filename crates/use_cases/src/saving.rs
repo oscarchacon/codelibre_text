@@ -1,5 +1,6 @@
 //! Use cases: save, save as, save all.
 
+use entities::encoding::Encoding;
 use entities::text_commands::{self, TrimOptions};
 
 use crate::editor::Editor;
@@ -101,8 +102,19 @@ impl Editor {
             }
         }
         let was_untitled = doc.path.is_none();
-        let bytes = doc.to_bytes();
-        if let Err(e) = self.gateways.file_system.write(&path, &bytes) {
+        let default_encoding = Encoding::from_default_setting(settings.str("default_encoding"));
+        let encoded = match doc.to_bytes(default_encoding) {
+            Ok(encoded) => encoded,
+            Err(_) => {
+                let name = self.document_name(&self.state.documents[index]);
+                self.notify(self.tr_args(
+                    "{name} is not valid hexadecimal: it was not saved",
+                    &[("name", &name)],
+                ));
+                return false;
+            }
+        };
+        if let Err(e) = self.gateways.file_system.write(&path, &encoded.bytes) {
             self.notify(format!("{}: {e}", path.display()));
             return false;
         }
@@ -116,6 +128,12 @@ impl Editor {
         self.plugin_event("on_post_save", id);
         self.after_save(&path);
         self.notify(self.tr_args("Saved {path}", &[("path", &path.display())]));
+        if let Some(encoding) = encoded.fell_back_from {
+            self.notify(self.tr_args(
+                "Not every character can be written in {encoding}: saved as UTF-8",
+                &[("encoding", &encoding.label())],
+            ));
+        }
         true
     }
 

@@ -4,10 +4,18 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 
 use entities::document::*;
+use entities::encoding::{Decoding, Detection, EncodeError};
 use entities::selection::Selection;
 
 fn from_bytes(bytes: &[u8]) -> Document {
-    Document::from_bytes(1, Path::new("/p/file.txt"), bytes.to_vec(), None).expect("text file")
+    let detect = Decoding::Detect(Detection::default());
+    Document::from_bytes(1, Path::new("/p/file.txt"), bytes.to_vec(), None, detect)
+        .expect("text file")
+}
+
+/// The bytes saving writes, with UTF-8 as `default_encoding`.
+fn saved(doc: &mut Document) -> Vec<u8> {
+    doc.to_bytes(Encoding::Utf8).expect("encodable").bytes
 }
 
 // ----- reading and writing files -------------------------------------------------------------------
@@ -18,7 +26,7 @@ fn new_untitled_documents_are_empty_and_clean() {
     assert_eq!(doc.id, 7);
     assert!(doc.text.is_empty() && doc.path.is_none());
     assert_eq!(doc.line_ending, LineEnding::Windows);
-    assert_eq!(doc.encoding, Encoding::Utf8);
+    assert_eq!(doc.encoding, Encoding::Undefined);
     assert_eq!(doc.syntax, "Plain Text");
     assert!(!doc.is_dirty());
 }
@@ -28,14 +36,14 @@ fn crlf_files_are_read_as_lf_and_written_back_as_crlf() {
     let mut doc = from_bytes(b"a\r\nb");
     assert_eq!(doc.text, "a\nb");
     assert_eq!(doc.line_ending, LineEnding::Windows);
-    assert_eq!(doc.to_bytes(), b"a\r\nb");
+    assert_eq!(saved(&mut doc), b"a\r\nb");
 }
 
 #[test]
 fn lf_files_stay_lf() {
     let mut doc = from_bytes(b"a\nb");
     assert_eq!(doc.line_ending, LineEnding::Unix);
-    assert_eq!(doc.to_bytes(), b"a\nb");
+    assert_eq!(saved(&mut doc), b"a\nb");
 }
 
 #[test]
@@ -43,35 +51,101 @@ fn the_utf8_bom_is_hidden_and_kept() {
     let mut doc = from_bytes(b"\xEF\xBB\xBFhi");
     assert_eq!(doc.text, "hi");
     assert_eq!(doc.encoding, Encoding::Utf8WithBom);
-    assert_eq!(doc.to_bytes(), b"\xEF\xBB\xBFhi");
+    assert_eq!(saved(&mut doc), b"\xEF\xBB\xBFhi");
 }
 
 #[test]
-fn invalid_utf8_is_read_as_latin1_and_written_back_as_latin1() {
-    let mut doc = from_bytes(&[b'a', 0xE9]);
-    assert_eq!(doc.text, "aé");
-    assert_eq!(doc.encoding, Encoding::Latin1);
-    assert_eq!(doc.to_bytes(), vec![b'a', 0xE9]);
+fn invalid_utf8_is_read_in_the_fallback_encoding_and_written_back_in_it() {
+    let mut doc = from_bytes(&[b'a', 0xE9, 0x80]);
+    assert_eq!(doc.text, "aé€");
+    assert_eq!(doc.encoding, Encoding::WINDOWS_1252);
+    assert_eq!(saved(&mut doc), vec![b'a', 0xE9, 0x80]);
 }
 
 #[test]
-fn latin1_files_with_new_characters_become_utf8() {
+fn text_the_encoding_cannot_hold_is_saved_as_utf8() {
     let mut doc = from_bytes(&[b'a', 0xE9]);
-    doc.text.push('€');
-    assert_eq!(doc.to_bytes(), "aé€".as_bytes());
+    doc.text.push('Ж');
+    let encoded = doc.to_bytes(Encoding::Utf8).unwrap();
+    assert_eq!(encoded.bytes, "aéЖ".as_bytes());
+    assert_eq!(encoded.fell_back_from, Some(Encoding::WINDOWS_1252));
     assert_eq!(doc.encoding, Encoding::Utf8);
 }
 
 #[test]
-fn binary_files_are_rejected() {
-    let result = Document::from_bytes(1, Path::new("x.bin"), vec![b'M', b'Z', 0, 1], None);
+fn plain_ascii_is_undefined_and_takes_the_default_encoding_once_it_is_not() {
+    let mut doc = from_bytes(b"abc");
+    assert_eq!(doc.encoding, Encoding::Undefined);
+    assert_eq!(saved(&mut doc), b"abc");
+    assert_eq!(doc.encoding, Encoding::Undefined);
+
+    doc.text.push('é');
+    let latin1 = doc.to_bytes(Encoding::LATIN1).unwrap();
+    assert_eq!(latin1.bytes, vec![b'a', b'b', b'c', 0xE9]);
+    assert_eq!(doc.encoding, Encoding::LATIN1);
+}
+
+#[test]
+fn a_default_encoding_that_writes_ascii_otherwise_is_taken_at_once() {
+    let mut doc = from_bytes(b"ab");
+    let encoded = doc.to_bytes(Encoding::Utf16LeWithBom).unwrap();
+    assert_eq!(encoded.bytes, vec![0xFF, 0xFE, b'a', 0, b'b', 0]);
+    assert_eq!(doc.encoding, Encoding::Utf16LeWithBom);
+}
+
+#[test]
+fn utf16_files_open_and_are_written_back_with_their_line_endings() {
+    let mut doc = from_bytes(&[0xFF, 0xFE, b'a', 0, b'\r', 0, b'\n', 0, b'b', 0]);
+    assert_eq!(doc.text, "a\nb");
+    assert_eq!(doc.encoding, Encoding::Utf16LeWithBom);
+    assert_eq!(doc.line_ending, LineEnding::Windows);
+    assert_eq!(
+        saved(&mut doc),
+        vec![0xFF, 0xFE, b'a', 0, b'\r', 0, b'\n', 0, b'b', 0]
+    );
+}
+
+#[test]
+fn binary_files_open_as_hexadecimal_and_are_written_back_as_bytes() {
+    let mut doc = from_bytes(&[b'M', b'Z', 0, 1, 0xFF]);
+    assert_eq!(doc.text, "4d5a 0001 ff");
+    assert_eq!(doc.encoding, Encoding::Hexadecimal);
+    doc.text = "4d5a 0002\nff".into();
+    assert_eq!(saved(&mut doc), vec![b'M', b'Z', 0, 2, 0xFF]);
+}
+
+#[test]
+fn hexadecimal_text_that_is_not_bytes_is_not_saved() {
+    let mut doc = from_bytes(&[0, 1]);
+    doc.text = "0g".into();
+    assert_eq!(
+        doc.to_bytes(Encoding::Utf8).unwrap_err(),
+        EncodeError::InvalidHexadecimal
+    );
+}
+
+#[test]
+fn binary_files_are_rejected_without_hexadecimal_encoding() {
+    let detection = Detection {
+        hexadecimal: false,
+        ..Detection::default()
+    };
+    let result = Document::from_bytes(
+        1,
+        Path::new("x.bin"),
+        vec![b'M', b'Z', 0, 1],
+        None,
+        Decoding::Detect(detection),
+    );
     assert_eq!(result.unwrap_err(), DocumentError::Binary);
 }
 
 #[test]
 fn from_bytes_records_the_path_and_modification_time() {
     let time = UNIX_EPOCH + Duration::from_secs(5);
-    let doc = Document::from_bytes(3, Path::new("/p/a.rs"), b"x".to_vec(), Some(time)).unwrap();
+    let detect = Decoding::Detect(Detection::default());
+    let doc =
+        Document::from_bytes(3, Path::new("/p/a.rs"), b"x".to_vec(), Some(time), detect).unwrap();
     assert_eq!(doc.path, Some(PathBuf::from("/p/a.rs")));
     assert_eq!(doc.modified_at, Some(time));
     assert!(!doc.is_dirty());
@@ -321,7 +395,7 @@ fn labels_for_the_status_bar() {
     assert_eq!(LineEnding::Windows.label(), "Windows");
     assert_eq!(Encoding::Utf8.label(), "UTF-8");
     assert_eq!(Encoding::Utf8WithBom.label(), "UTF-8 with BOM");
-    assert_eq!(Encoding::Latin1.label(), "Western (ISO 8859-1)");
+    assert_eq!(Encoding::LATIN1.label(), "Western (ISO 8859-1)");
 }
 
 #[test]

@@ -12,7 +12,7 @@ against the controllers) or a command class in `assets/python`; a setting, when 
 (by hand: `theme` and `margin` match other things and are not read; `auto_match_enabled` is read by the keymaps'
 contexts). The first count, on 2026-10-26 by a looser method, was 88 / 287 commands and 17 / 200 settings.
 
-Totals: **176 / 285** commands handled, **47 / 200** settings read.
+Totals: **176 / 285** commands handled, **50 / 200** settings read.
 
 "Native" = built into `sublime_text.exe` (`docs/sublime-native-commands.md`); "Python" = a command of Sublime's
 `Default` package, to port as a Rust use case (Sublime's `Default` is not loaded as a plugin).
@@ -53,7 +53,7 @@ files and folders, `toggle_minimap`, `toggle_menu`, `open_url`, build systems, c
 
 ## Settings not yet read (most user-visible first)
 
-- Files (roadmap 3): `default_encoding`, `fallback_encoding`, `enable_hexadecimal_encoding`, `detect_indentation`,
+- Files (roadmap 3; `default_encoding`, `fallback_encoding` and `enable_hexadecimal_encoding` done 2026-11-30): `detect_indentation`,
   `reload_file_on_change`, `reload_file_in_background`, `always_prompt_for_file_reload`, `save_on_focus_lost`,
   `image_file_patterns`, `close_windows_when_empty`, `open_files_in_new_window`, `create_window_at_startup`.
 - Display (roadmap 4): `font_face`, `font_options`, `theme_font_options`, `draw_white_space`, `draw_unicode_white_space`,

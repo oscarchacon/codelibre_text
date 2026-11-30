@@ -21,6 +21,56 @@ fn save_writes_the_file_with_its_original_line_endings() {
 }
 
 #[test]
+fn save_writes_the_file_in_the_encoding_it_was_read_in() {
+    let world = World::new().with_file("/p/a.txt", vec![0xFE, 0xFF, 0, b'a']);
+    let mut editor = world.editor();
+    open(&mut editor, "/p/a.txt");
+    editor.run_text_command(TextCommand::Insert("\u{e9}".into()));
+
+    assert!(editor.save_active(false));
+    assert_eq!(
+        world.file_bytes("/p/a.txt"),
+        vec![0xFE, 0xFF, 0, 0xE9, 0, b'a']
+    );
+}
+
+#[test]
+fn new_files_are_saved_in_the_default_encoding() {
+    let world = World::new().with_preferences(json!({ "default_encoding": "UTF-16 LE with BOM" }));
+    *world.dialogs.save_path.borrow_mut() = Some(PathBuf::from("/p/new.txt"));
+    let mut editor = world.editor();
+    editor.run_text_command(TextCommand::Insert("a".into()));
+
+    assert!(editor.save_active(false));
+    assert_eq!(world.file_bytes("/p/new.txt"), vec![0xFF, 0xFE, b'a', 0]);
+}
+
+#[test]
+fn text_its_encoding_cannot_hold_is_saved_as_utf8_with_a_message() {
+    let world = World::new().with_file("/p/a.txt", vec![b'a', 0xE9]);
+    let mut editor = world.editor();
+    open(&mut editor, "/p/a.txt");
+    editor.run_text_command(TextCommand::Insert("\u{416}".into()));
+
+    assert!(editor.save_active(false));
+    assert_eq!(world.file_text("/p/a.txt"), "\u{416}a\u{e9}");
+    assert!(status(&editor).contains("Western (Windows 1252)"));
+    assert!(status(&editor).contains("UTF-8"));
+}
+
+#[test]
+fn hexadecimal_text_that_is_not_bytes_is_not_saved() {
+    let world = World::new().with_file("/p/a.bin", vec![0, 1]);
+    let mut editor = world.editor();
+    open(&mut editor, "/p/a.bin");
+    editor.run_text_command(TextCommand::Insert("zz".into()));
+
+    assert!(!editor.save_active(false));
+    assert_eq!(world.file_bytes("/p/a.bin"), vec![0, 1]);
+    assert!(status(&editor).contains("hexadecimal"));
+}
+
+#[test]
 fn saving_an_untitled_document_asks_for_a_path_and_detects_the_syntax() {
     let world = World::new();
     *world.dialogs.save_path.borrow_mut() = Some(PathBuf::from("/p/script.py"));

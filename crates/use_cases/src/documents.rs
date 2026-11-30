@@ -6,6 +6,7 @@ use std::time::Duration;
 use entities::document::{
     is_image_path, Document, DocumentError, DocumentId, LineEnding, SheetKind,
 };
+use entities::encoding::Decoding;
 use entities::minihtml;
 use entities::selection::Selection;
 use entities::view_geometry::ViewGeometry;
@@ -81,7 +82,13 @@ impl Editor {
                 }
             };
             let modified = self.gateways.file_system.modified(&path);
-            match Document::from_bytes(id, &path, bytes, modified) {
+            match Document::from_bytes(
+                id,
+                &path,
+                bytes,
+                modified,
+                Decoding::Detect(self.detection()),
+            ) {
                 Ok(doc) => doc,
                 Err(DocumentError::Binary) => {
                     self.notify(self.tr_args(
@@ -460,12 +467,14 @@ impl Editor {
             .read(&path)
             .map_err(|e| format!("{}: {e}", path.display()))?;
         let modified = self.gateways.file_system.modified(&path);
-        let fresh = Document::from_bytes(doc.id, &path, bytes, modified).map_err(|_| {
-            self.tr_args(
-                "{path} looks like a binary file",
-                &[("path", &path.display())],
-            )
-        })?;
+        let decoding = Decoding::reloading(doc.encoding, self.detection());
+        let fresh =
+            Document::from_bytes(doc.id, &path, bytes, modified, decoding).map_err(|_| {
+                self.tr_args(
+                    "{path} looks like a binary file",
+                    &[("path", &path.display())],
+                )
+            })?;
         self.state.documents[index].reload_from(fresh);
         Ok(())
     }

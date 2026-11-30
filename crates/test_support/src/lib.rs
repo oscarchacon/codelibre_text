@@ -1372,6 +1372,13 @@ impl World {
         .expect("utf-8")
     }
 
+    /// Bytes of a file on the fake disk.
+    pub fn file_bytes(&self, path: &str) -> Vec<u8> {
+        self.disk
+            .bytes(path)
+            .unwrap_or_else(|| panic!("no file {path}"))
+    }
+
     pub fn file_exists(&self, path: &str) -> bool {
         self.disk.bytes(path).is_some()
     }
