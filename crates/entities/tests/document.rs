@@ -40,6 +40,15 @@ fn crlf_files_are_read_as_lf_and_written_back_as_crlf() {
 }
 
 #[test]
+fn cr_files_are_read_as_lf_and_written_back_as_cr() {
+    let mut doc = from_bytes(b"a\rb\r");
+    assert_eq!(doc.text, "a\nb\n");
+    assert_eq!(doc.line_ending, LineEnding::Cr);
+    assert_eq!(doc.line_ending.label(), "CR");
+    assert_eq!(saved(&mut doc), b"a\rb\r");
+}
+
+#[test]
 fn lf_files_stay_lf() {
     let mut doc = from_bytes(b"a\nb");
     assert_eq!(doc.line_ending, LineEnding::Unix);
@@ -378,6 +387,10 @@ fn line_ending_settings() {
     assert_eq!(
         LineEnding::from_setting(Some("mac"), LineEnding::Windows),
         LineEnding::Unix
+    );
+    assert_eq!(
+        LineEnding::from_setting(Some("cr"), LineEnding::Unix),
+        LineEnding::Cr
     );
     assert_eq!(
         LineEnding::from_setting(Some("system"), LineEnding::Windows),

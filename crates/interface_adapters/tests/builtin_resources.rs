@@ -37,6 +37,7 @@ fn the_default_preferences_cover_the_documented_settings() {
         "font_size",
         "tab_size",
         "translate_tabs_to_spaces",
+        "detect_indentation",
         "auto_indent",
         "word_wrap",
         "line_numbers",

@@ -32,7 +32,6 @@ files and folders, `toggle_minimap`, `toggle_menu`, `open_url`, build systems, c
 
 | Feature | Missing commands | Origin | Roadmap |
 |---|---|---|---|
-| Encoding | `detect_indentation` (`set_encoding`, `reopen {encoding}` and `save {encoding}` done 2026-11-30) | native | 3 |
 | Text editing | `wrap_lines` (Alt+Q), `close_tag`, `auto_indent_tag`, `wrap_block`, `toggle_overwrite` (`overwrite`), `scroll_lines` (Ctrl+Up/Down), `show_at_center`, `sort_selection`, `permute_selection`, `convert_ident_case`, `arithmetic`, `rot13`, `encode_html_entities` | native / py | 5 |
 | Selection | `expand_selection_to_paragraph`, `expand_selection` with `to: scope / tag` (the rest is done), `invert_selection` | native | 5 |
 | Bookmarks | `toggle_bookmark`, `next_bookmark`, `prev_bookmark`, `clear_bookmarks`, `select_all_bookmarks`, `select_bookmark` | native | 5 |
@@ -53,8 +52,8 @@ files and folders, `toggle_minimap`, `toggle_menu`, `open_url`, build systems, c
 
 ## Settings not yet read (most user-visible first)
 
-- Files (roadmap 3; `default_encoding`, `fallback_encoding` and `enable_hexadecimal_encoding` done 2026-11-30): `detect_indentation`,
-  `reload_file_on_change`, `reload_file_in_background`, `always_prompt_for_file_reload`, `save_on_focus_lost`,
+- Files (roadmap 3; `default_encoding`, `fallback_encoding`, `enable_hexadecimal_encoding` and `detect_indentation` done
+  2026-11-30): `reload_file_on_change`, `reload_file_in_background`, `always_prompt_for_file_reload`, `save_on_focus_lost`,
   `image_file_patterns`, `close_windows_when_empty`, `open_files_in_new_window`, `create_window_at_startup`.
 - Display (roadmap 4): `font_face`, `font_options`, `theme_font_options`, `draw_white_space`, `draw_unicode_white_space`,
   `draw_unicode_bidi`, `control_character_style`, `draw_indent_guides`, `indent_guide_options`, `match_brackets` (and

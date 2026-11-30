@@ -153,12 +153,12 @@ Since 2026-11-26 also the panel's other options, Sublime's `toggle_wrap`, `toggl
 Left for later: when Sublime takes the area exactly (its find panel follows the selection through UI events a
 plugin cannot cause, so the probe could not tell toggle time from panel opening).
 
-## 3. Encodings
+## 3. Encodings (done, 2026-11-30)
 
 `default_encoding`, `fallback_encoding`, `set_encoding`, `reopen {encoding}`, `detect_indentation`: about files
-opening and saving right, not only comfort. Today a file is UTF-8, UTF-8 with BOM or else ISO 8859-1, and one with a
-null byte in its first 8 KB does not open ("looks like a binary file"), so UTF-16 files do not open at all. Planned
-in three phases (2026-11-30), each a commit of its own, on `docs/update-gap-analysis`:
+opening and saving right, not only comfort. Before, a file was UTF-8, UTF-8 with BOM or else ISO 8859-1, and one with a
+null byte in its first 8 KB did not open ("looks like a binary file"), so UTF-16 files did not open at all. Done in
+three phases (2026-11-30), each a commit of its own, on `docs/update-gap-analysis`:
 
 - [x] **Phase 1 — Reading and saving** (2026-11-30; `entities::encoding`, `Document::from_bytes` / `to_bytes`):
   - Sublime's encodings by its names (`view.encoding()`, the menus' `encoding` arguments, ignoring case): UTF-8 and
@@ -189,11 +189,20 @@ in three phases (2026-11-30), each a commit of its own, on `docs/update-gap-anal
   - Left for later: Sublime's status bar opens `Encoding.sublime-menu` (Set Encoding / Reopen with Encoding) on a
     click on the encoding; ours does nothing there yet. Whether Sublime marks the view dirty after `set_encoding` is
     not checked (ours does not).
-- [ ] **Phase 3 — `detect_indentation`**:
+- [x] **Phase 3 — `detect_indentation`** (2026-11-30):
   - The setting (default true): on load, tabs or spaces and `tab_size` from the file's leading white space, as the
-    view's own settings; the `detect_indentation` command (View > Indentation > Guess Settings From Buffer).
-  - View > Indentation as in Sublime (Indent Using Spaces, Tab Width 1–8, Convert Indentation) and View > Line
-    Endings, which our View menu lacks (the status bar's click is the only way today).
+    view's own settings; the `detect_indentation` command (View > Indentation > Guess Settings From Buffer). The rule is
+    `entities::indentation` (blank lines and block-comment middle lines are left out; tabs win; with spaces, the step is
+    the most common difference between levels, a single space counting as alignment); `use_cases::indentation` puts it in
+    the view's settings on open (`documents.rs`) and on session restore (`session.rs`).
+  - View > Indentation as in Sublime (Indent Using Spaces, Tab Width 1–8, Convert Indentation) and View > Line Endings
+    (Windows / Unix / Mac OS 9), which our View menu lacked. `set_setting` / `toggle_setting` set the active view's
+    setting (`use_cases::preferences::set_view_setting` / `toggle_view_setting`), as Sublime's are view-specific; with no
+    view they set the window's for the session. `expand_tabs` / `unexpand_tabs` with `set_translate_tabs` also flip
+    `translate_tabs_to_spaces` after converting.
+  - Line endings gain Mac OS 9 (CR): `LineEnding::Cr` (detected on read, written back, `label()` "CR", `set_line_ending`
+    `type: "cr"`), so a classic-Mac file opens and saves right.
+  - GUI script: `indentation_and_line_endings_as_drawn`.
 
 ## 4. Display settings and the status bar
 

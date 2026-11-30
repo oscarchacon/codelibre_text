@@ -21,14 +21,17 @@ pub const UNTITLED: &str = "untitled";
 pub enum LineEnding {
     Unix,
     Windows,
+    /// Classic Mac OS: a lone carriage return (Sublime's "CR").
+    Cr,
 }
 
 impl LineEnding {
-    /// Parses Sublime's `default_line_ending` values (`"system"`, `"windows"`, `"unix"`).
+    /// Parses Sublime's `default_line_ending` values (`"system"`, `"windows"`, `"unix"`, `"cr"`).
     pub fn from_setting(value: Option<&str>, system: LineEnding) -> Self {
         match value {
             Some("windows") => LineEnding::Windows,
             Some("unix") | Some("mac") => LineEnding::Unix,
+            Some("cr") => LineEnding::Cr,
             _ => system,
         }
     }
@@ -37,6 +40,7 @@ impl LineEnding {
         match self {
             LineEnding::Unix => "Unix",
             LineEnding::Windows => "Windows",
+            LineEnding::Cr => "CR",
         }
     }
 }
@@ -303,10 +307,12 @@ impl Document {
             encoding::decode(&bytes, decoding).map_err(|_| DocumentError::Binary)?;
         let line_ending = if text.contains("\r\n") {
             LineEnding::Windows
+        } else if text.contains('\r') {
+            LineEnding::Cr
         } else {
             LineEnding::Unix
         };
-        let text = text.replace("\r\n", "\n");
+        let text = text.replace("\r\n", "\n").replace('\r', "\n");
         let mut doc = Self::new_untitled(id, line_ending);
         doc.saved_text = text.clone();
         doc.text = text;
@@ -324,6 +330,7 @@ impl Document {
         let text = match (self.encoding, self.line_ending) {
             (Encoding::Hexadecimal, _) | (_, LineEnding::Unix) => self.text.clone(),
             (_, LineEnding::Windows) => self.text.replace('\n', "\r\n"),
+            (_, LineEnding::Cr) => self.text.replace('\n', "\r"),
         };
         // Plain ASCII stays `Undefined` while the default writes it as it is.
         let keeps_ascii = matches!(default_encoding, Encoding::Utf8 | Encoding::Legacy(_));

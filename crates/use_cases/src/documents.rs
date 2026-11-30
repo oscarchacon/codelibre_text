@@ -108,6 +108,9 @@ impl Editor {
             self.state.recent_files.push(path.clone());
         }
         self.insert_document(doc);
+        if exists {
+            self.detect_indentation_on_load(id);
+        }
         self.plugin_event(if exists { "on_load" } else { "on_new" }, id);
         true
     }

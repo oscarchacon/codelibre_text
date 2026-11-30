@@ -13,7 +13,8 @@ use crate::view_state::ViewState;
 /// Submenus nothing was added to (Preferences > Package Settings without packages that have
 /// settings) are left out, and so are the separators that would end up at an edge or doubled.
 pub fn present(editor: &Editor) -> Vec<MenuEntryViewModel> {
-    let settings = editor.global_settings();
+    // The active view's: its checkboxes (Word Wrap, Tab Width) are about it.
+    let settings = editor.view_settings();
     editor
         .state()
         .main_menu
@@ -142,6 +143,16 @@ fn entry(item: &MenuItem, editor: &Editor, settings: &Settings) -> Option<MenuEn
         }
         (None, Some(c)) if c.name == "set_max_columns" => {
             editor.max_columns() == c.usize_arg("columns", 0)
+        }
+        (None, Some(c)) if c.name == "set_line_ending" => {
+            editor.active_document().is_some_and(|d| {
+                d.line_ending
+                    .label()
+                    .eq_ignore_ascii_case(c.str_arg("type"))
+            })
+        }
+        (None, Some(c)) if c.name == "set_setting" => {
+            settings.get(c.str_arg("setting")) == c.args.get("value")
         }
         (None, command) => command
             .as_ref()

@@ -804,6 +804,74 @@ msgid "Syntax…"
 msgstr ""
 
 #: assets/Default/Main.sublime-menu
+msgid "Indentation"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Indent Using Spaces"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Tab Width: 1"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Tab Width: 2"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Tab Width: 3"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Tab Width: 4"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Tab Width: 5"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Tab Width: 6"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Tab Width: 7"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Tab Width: 8"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Guess Settings From Buffer"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Convert Indentation to Spaces"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Convert Indentation to Tabs"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Line Endings"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Windows"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Unix"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
+msgid "Mac OS 9"
+msgstr ""
+
+#: assets/Default/Main.sublime-menu
 msgid "Goto"
 msgstr ""
 
@@ -1126,6 +1194,10 @@ msgid "Indentation: Convert to Tabs"
 msgstr ""
 
 #: assets/Default/Default.sublime-commands
+msgid "Indentation: Detect"
+msgstr ""
+
+#: assets/Default/Default.sublime-commands
 msgid "Indentation: Toggle Translate Tabs to Spaces"
 msgstr ""
 
@@ -1135,6 +1207,10 @@ msgstr ""
 
 #: assets/Default/Default.sublime-commands
 msgid "Line Endings: Unix (LF)"
+msgstr ""
+
+#: assets/Default/Default.sublime-commands
+msgid "Line Endings: Mac OS 9 (CR)"
 msgstr ""
 
 #: assets/Default/Default.sublime-commands

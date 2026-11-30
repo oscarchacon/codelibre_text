@@ -50,6 +50,7 @@ pub mod find_in_files;
 pub mod find_replace;
 pub mod folding;
 pub mod gateways;
+pub mod indentation;
 pub mod groups;
 pub mod help;
 pub mod html_export;

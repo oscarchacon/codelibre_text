@@ -1463,6 +1463,82 @@ msgid "Clear Items"
 msgstr "Effacer les éléments"
 
 #: assets/Default/Main.sublime-menu
+msgid "Indentation"
+msgstr "Indentation"
+
+#: assets/Default/Main.sublime-menu
+msgid "Indent Using Spaces"
+msgstr "Indenter avec des espaces"
+
+#: assets/Default/Main.sublime-menu
+msgid "Tab Width: 1"
+msgstr "Largeur de tabulation : 1"
+
+#: assets/Default/Main.sublime-menu
+msgid "Tab Width: 2"
+msgstr "Largeur de tabulation : 2"
+
+#: assets/Default/Main.sublime-menu
+msgid "Tab Width: 3"
+msgstr "Largeur de tabulation : 3"
+
+#: assets/Default/Main.sublime-menu
+msgid "Tab Width: 4"
+msgstr "Largeur de tabulation : 4"
+
+#: assets/Default/Main.sublime-menu
+msgid "Tab Width: 5"
+msgstr "Largeur de tabulation : 5"
+
+#: assets/Default/Main.sublime-menu
+msgid "Tab Width: 6"
+msgstr "Largeur de tabulation : 6"
+
+#: assets/Default/Main.sublime-menu
+msgid "Tab Width: 7"
+msgstr "Largeur de tabulation : 7"
+
+#: assets/Default/Main.sublime-menu
+msgid "Tab Width: 8"
+msgstr "Largeur de tabulation : 8"
+
+#: assets/Default/Main.sublime-menu
+msgid "Guess Settings From Buffer"
+msgstr "Déduire du contenu"
+
+#: assets/Default/Main.sublime-menu
+msgid "Convert Indentation to Spaces"
+msgstr "Convertir l’indentation en espaces"
+
+#: assets/Default/Main.sublime-menu
+msgid "Convert Indentation to Tabs"
+msgstr "Convertir l’indentation en tabulations"
+
+#: assets/Default/Main.sublime-menu
+msgid "Line Endings"
+msgstr "Fins de ligne"
+
+#: assets/Default/Main.sublime-menu
+msgid "Windows"
+msgstr "Windows"
+
+#: assets/Default/Main.sublime-menu
+msgid "Unix"
+msgstr "Unix"
+
+#: assets/Default/Main.sublime-menu
+msgid "Mac OS 9"
+msgstr "Mac OS 9"
+
+#: assets/Default/Default.sublime-commands
+msgid "Indentation: Detect"
+msgstr "Indentation : Détecter"
+
+#: assets/Default/Default.sublime-commands
+msgid "Line Endings: Mac OS 9 (CR)"
+msgstr "Fins de ligne : Mac OS 9 (CR)"
+
+#: assets/Default/Main.sublime-menu
 msgid "Reopen with Encoding"
 msgstr "Rouvrir avec l’encodage"
 

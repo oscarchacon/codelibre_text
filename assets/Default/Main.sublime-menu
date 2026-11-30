@@ -350,7 +350,35 @@
 			{ "command": "toggle_setting", "args": { "setting": "word_wrap" }, "caption": "Word Wrap", "checkbox": true },
 			{ "command": "toggle_setting", "args": { "setting": "line_numbers" }, "caption": "Line Numbers", "checkbox": true },
 			{ "command": "toggle_setting", "args": { "setting": "highlight_line" }, "caption": "Highlight Line", "checkbox": true },
-			{ "command": "show_overlay", "args": { "overlay": "command_palette", "text": "Set Syntax: " }, "caption": "Syntax…" }
+			{ "command": "show_overlay", "args": { "overlay": "command_palette", "text": "Set Syntax: " }, "caption": "Syntax…" },
+			{
+				"caption": "Indentation", "id": "indentation",
+				"children": [
+					{ "command": "toggle_setting", "args": { "setting": "translate_tabs_to_spaces" }, "caption": "Indent Using Spaces", "checkbox": true },
+					{ "caption": "-" },
+					{ "command": "set_setting", "args": { "setting": "tab_size", "value": 1 }, "caption": "Tab Width: 1", "checkbox": true },
+					{ "command": "set_setting", "args": { "setting": "tab_size", "value": 2 }, "caption": "Tab Width: 2", "checkbox": true },
+					{ "command": "set_setting", "args": { "setting": "tab_size", "value": 3 }, "caption": "Tab Width: 3", "checkbox": true },
+					{ "command": "set_setting", "args": { "setting": "tab_size", "value": 4 }, "caption": "Tab Width: 4", "checkbox": true },
+					{ "command": "set_setting", "args": { "setting": "tab_size", "value": 5 }, "caption": "Tab Width: 5", "checkbox": true },
+					{ "command": "set_setting", "args": { "setting": "tab_size", "value": 6 }, "caption": "Tab Width: 6", "checkbox": true },
+					{ "command": "set_setting", "args": { "setting": "tab_size", "value": 7 }, "caption": "Tab Width: 7", "checkbox": true },
+					{ "command": "set_setting", "args": { "setting": "tab_size", "value": 8 }, "caption": "Tab Width: 8", "checkbox": true },
+					{ "caption": "-" },
+					{ "command": "detect_indentation", "caption": "Guess Settings From Buffer" },
+					{ "caption": "-" },
+					{ "command": "expand_tabs", "args": { "set_translate_tabs": true }, "caption": "Convert Indentation to Spaces" },
+					{ "command": "unexpand_tabs", "args": { "set_translate_tabs": true }, "caption": "Convert Indentation to Tabs" }
+				]
+			},
+			{
+				"caption": "Line Endings", "id": "line_endings",
+				"children": [
+					{ "command": "set_line_ending", "args": { "type": "windows" }, "caption": "Windows", "checkbox": true },
+					{ "command": "set_line_ending", "args": { "type": "unix" }, "caption": "Unix", "checkbox": true },
+					{ "command": "set_line_ending", "args": { "type": "cr" }, "caption": "Mac OS 9", "checkbox": true }
+				]
+			}
 		]
 	},
 	{

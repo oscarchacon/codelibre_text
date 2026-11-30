@@ -22,6 +22,9 @@
 	// Insert spaces when tab is pressed
 	"translate_tabs_to_spaces": false,
 
+	// Set the indentation of a file from its leading white space when it is opened
+	"detect_indentation": true,
+
 	// Copy the indentation of the current line when pressing enter
 	"auto_indent": true,
 

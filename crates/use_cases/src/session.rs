@@ -183,9 +183,10 @@ impl Editor {
         } else {
             self.focus_group(session.active_group);
         }
-        loaded
-            .into_iter()
-            .for_each(|id| self.plugin_event("on_load", id));
+        for id in loaded {
+            self.detect_indentation_on_load(id);
+            self.plugin_event("on_load", id);
+        }
     }
 }
 

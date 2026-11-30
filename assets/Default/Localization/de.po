@@ -1463,6 +1463,82 @@ msgid "Clear Items"
 msgstr "Einträge löschen"
 
 #: assets/Default/Main.sublime-menu
+msgid "Indentation"
+msgstr "Einrückung"
+
+#: assets/Default/Main.sublime-menu
+msgid "Indent Using Spaces"
+msgstr "Mit Leerzeichen einrücken"
+
+#: assets/Default/Main.sublime-menu
+msgid "Tab Width: 1"
+msgstr "Tabulatorbreite: 1"
+
+#: assets/Default/Main.sublime-menu
+msgid "Tab Width: 2"
+msgstr "Tabulatorbreite: 2"
+
+#: assets/Default/Main.sublime-menu
+msgid "Tab Width: 3"
+msgstr "Tabulatorbreite: 3"
+
+#: assets/Default/Main.sublime-menu
+msgid "Tab Width: 4"
+msgstr "Tabulatorbreite: 4"
+
+#: assets/Default/Main.sublime-menu
+msgid "Tab Width: 5"
+msgstr "Tabulatorbreite: 5"
+
+#: assets/Default/Main.sublime-menu
+msgid "Tab Width: 6"
+msgstr "Tabulatorbreite: 6"
+
+#: assets/Default/Main.sublime-menu
+msgid "Tab Width: 7"
+msgstr "Tabulatorbreite: 7"
+
+#: assets/Default/Main.sublime-menu
+msgid "Tab Width: 8"
+msgstr "Tabulatorbreite: 8"
+
+#: assets/Default/Main.sublime-menu
+msgid "Guess Settings From Buffer"
+msgstr "Aus dem Inhalt erkennen"
+
+#: assets/Default/Main.sublime-menu
+msgid "Convert Indentation to Spaces"
+msgstr "Einrückung in Leerzeichen umwandeln"
+
+#: assets/Default/Main.sublime-menu
+msgid "Convert Indentation to Tabs"
+msgstr "Einrückung in Tabulatoren umwandeln"
+
+#: assets/Default/Main.sublime-menu
+msgid "Line Endings"
+msgstr "Zeilenenden"
+
+#: assets/Default/Main.sublime-menu
+msgid "Windows"
+msgstr "Windows"
+
+#: assets/Default/Main.sublime-menu
+msgid "Unix"
+msgstr "Unix"
+
+#: assets/Default/Main.sublime-menu
+msgid "Mac OS 9"
+msgstr "Mac OS 9"
+
+#: assets/Default/Default.sublime-commands
+msgid "Indentation: Detect"
+msgstr "Einrückung: Erkennen"
+
+#: assets/Default/Default.sublime-commands
+msgid "Line Endings: Mac OS 9 (CR)"
+msgstr "Zeilenenden: Mac OS 9 (CR)"
+
+#: assets/Default/Main.sublime-menu
 msgid "Reopen with Encoding"
 msgstr "Mit Kodierung erneut öffnen"
 
