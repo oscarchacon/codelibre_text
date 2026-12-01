@@ -107,12 +107,13 @@ fn files_with_null_bytes_are_hexadecimal_or_binary() {
 }
 
 #[test]
-fn hexadecimal_lines_hold_sixteen_bytes() {
-    let bytes: Vec<u8> = (0..18).collect();
-    assert_eq!(
-        detect(&bytes).0,
-        "0001 0203 0405 0607 0809 0a0b 0c0d 0e0f\n1011"
-    );
+fn hexadecimal_lines_hold_sixteen_bytes_as_sublime_lays_them_out() {
+    // What Sublime 4215 shows for 0..32, 0..33 and 0..40.
+    let hex = |n: u8| detect(&(0..n).collect::<Vec<u8>>()).0;
+    let two_lines = "0001 0203 0405 0607 0809 0a0b 0c0d 0e0f\n1011 1213 1415 1617 1819 1a1b 1c1d 1e1f\n";
+    assert_eq!(hex(32), two_lines);
+    assert_eq!(hex(33), format!("{two_lines}20"));
+    assert_eq!(hex(40), format!("{two_lines}2021 2223 2425 2627 "));
 }
 
 #[test]
@@ -196,7 +197,7 @@ fn every_encoding_writes_back_what_it_read() {
         }
         let bytes = [b'a', 0xE0, 0xE1];
         let (text, read) = decode(&bytes, Decoding::As(encoding)).unwrap();
-        if text.contains(char::REPLACEMENT_CHARACTER) {
+        if text.contains('\0') {
             continue; // A byte the encoding does not use (GB18030 reads two at a time).
         }
         assert_eq!(read, encoding);

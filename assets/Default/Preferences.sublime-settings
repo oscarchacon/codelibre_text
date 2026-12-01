@@ -125,6 +125,18 @@
 	"show_status_bar": true,
 	"show_side_bar": true,
 
+	// Display file encoding in the status bar
+	"show_encoding": false,
+
+	// Display line endings in the status bar
+	"show_line_endings": false,
+
+	// Display indentation in the status bar
+	"show_indentation": true,
+
+	// Display syntax in the status bar
+	"show_syntax": true,
+
 	// Hidden from the side bar and Goto Anything, and not searched by Find in Files
 	"folder_exclude_patterns": [".git", ".svn", ".hg", "CVS", "node_modules", "target", "__pycache__"],
 	"file_exclude_patterns": ["*.pyc", "*.pyo", "*.exe", "*.dll", "*.obj", "*.o", "*.a", "*.lib", "*.so", "*.dylib", "*.ncb", "*.sdf", "*.suo", "*.pdb", "*.idb", ".DS_Store"],

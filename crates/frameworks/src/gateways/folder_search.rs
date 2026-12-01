@@ -138,7 +138,7 @@ fn search_file(
             return None;
         }
         match std::fs::read(path) {
-            Ok(bytes) => search_bytes(pattern, &bytes, request.context_lines)?,
+            Ok(bytes) => search_bytes(pattern, &bytes, request.context_lines, request.detection)?,
             Err(error) => {
                 return Some(FileSearchEvent::Failed(
                     path.to_path_buf(),

@@ -9,7 +9,8 @@ use crate::editor::Editor;
 
 impl Editor {
     /// `set_encoding {"encoding"}`: the active view is saved in `name` from now on; its text
-    /// stays as it is.
+    /// stays as it is (a hexadecimal view keeps its digits, written as text then) and it is
+    /// dirty until saved, as in Sublime.
     pub fn set_encoding(&mut self, name: &str) {
         let Some(encoding) = self.encoding_named(name) else {
             return;
@@ -57,10 +58,22 @@ impl Editor {
             }
         };
         let modified = self.gateways.file_system.modified(&path);
-        // Decoding in a chosen encoding never fails (bytes it lacks become U+FFFD).
-        let Ok(fresh) = Document::from_bytes(id, &path, bytes, modified, Decoding::As(encoding))
-        else {
-            return;
+        // `Undefined` reads it as opening it would (with the user's `fallback_encoding` and
+        // `enable_hexadecimal_encoding`); decoding in a chosen encoding never fails (bytes it
+        // lacks become U+FFFD).
+        let decoding = match encoding {
+            Encoding::Undefined => Decoding::Detect(self.detection()),
+            chosen => Decoding::As(chosen),
+        };
+        let fresh = match Document::from_bytes(id, &path, bytes, modified, decoding) {
+            Ok(fresh) => fresh,
+            Err(_) => {
+                self.notify(self.tr_args(
+                    "{path} looks like a binary file",
+                    &[("path", &path.display())],
+                ));
+                return;
+            }
         };
         self.state.documents[index].reload_from(fresh);
         self.plugin_event("on_reload", id);

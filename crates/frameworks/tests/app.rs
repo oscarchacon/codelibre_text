@@ -770,6 +770,12 @@ fn indentation_and_line_endings_as_drawn() {
     // Classic Mac line endings: the status bar's line ending says "CR".
     let old = files.path().join("old.txt");
     std::fs::write(&old, "one\rtwo\rthree\r").unwrap();
+    // Sublime hides the line endings and the encoding by default.
+    std::fs::write(
+        data.path().join("Packages/User/Preferences.sublime-settings"),
+        r#"{ "show_line_endings": true, "show_encoding": true }"#,
+    )
+    .unwrap();
 
     let mut checks = start(data.path(), vec![yaml, c, old]);
     // The first file (config.yaml) is active and was guessed as two spaces.
@@ -791,4 +797,18 @@ fn indentation_and_line_endings_as_drawn() {
     checks.shot("i05_indentation_submenu");
     checks.hover(300.0, 164.0);
     checks.shot("i06_line_endings_submenu");
+    checks.key(Modifiers::NONE, Key::Escape);
+    checks.key(Modifiers::NONE, Key::Escape);
+    checks.shot("i07_status_bar_with_every_part");
+
+    // A click on the status bar's line endings, indentation or encoding opens its menu, as in
+    // Sublime (here config.yaml: Unix, two spaces, UTF-8; the coordinates are approximate).
+    checks.click(1177.0, 848.0);
+    checks.shot("i08_line_endings_menu");
+    checks.key(Modifiers::NONE, Key::Escape);
+    checks.click(1113.0, 848.0);
+    checks.shot("i09_indentation_menu");
+    checks.key(Modifiers::NONE, Key::Escape);
+    checks.click(1225.0, 848.0);
+    checks.shot("i10_encoding_menu");
 }

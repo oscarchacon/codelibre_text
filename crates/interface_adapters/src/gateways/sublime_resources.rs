@@ -217,6 +217,15 @@ impl ResourceGateway for SublimeResourceGateway {
                 builtin_resources::IMAGE_CONTEXT_MENU,
                 "Image Context.sublime-menu",
             ),
+            encoding: menu(builtin_resources::ENCODING_MENU, "Encoding.sublime-menu"),
+            indentation: menu(
+                builtin_resources::INDENTATION_MENU,
+                "Indentation.sublime-menu",
+            ),
+            line_endings: menu(
+                builtin_resources::LINE_ENDINGS_MENU,
+                "Line Endings.sublime-menu",
+            ),
         };
 
         let mut palette = Vec::new();

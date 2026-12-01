@@ -17,32 +17,24 @@ pub fn present(editor: &Editor) -> StatusBarViewModel {
         .as_ref()
         .filter(|m| m.shown_at.elapsed() < MESSAGE_DURATION)
         .map(|m| m.text.clone());
-
-    let Some(doc) = editor.active_document() else {
-        return StatusBarViewModel {
-            position: String::new(),
-            overwrite: false,
-            plugin_statuses: Vec::new(),
-            message,
-            indentation: String::new(),
-            line_ending: String::new(),
-            encoding: String::new(),
-            syntax: String::new(),
-        };
+    let empty = StatusBarViewModel {
+        position: String::new(),
+        overwrite: false,
+        plugin_statuses: Vec::new(),
+        message,
+        indentation: None,
+        line_ending: None,
+        encoding: None,
+        syntax: None,
     };
+
     // An image or HTML sheet has no caret, indentation, line endings, encoding or syntax.
-    if doc.sheet != SheetKind::Text {
-        return StatusBarViewModel {
-            position: String::new(),
-            overwrite: false,
-            plugin_statuses: Vec::new(),
-            message,
-            indentation: String::new(),
-            line_ending: String::new(),
-            encoding: String::new(),
-            syntax: String::new(),
-        };
-    }
+    let Some(doc) = editor
+        .active_document()
+        .filter(|d| d.sheet == SheetKind::Text)
+    else {
+        return empty;
+    };
 
     let selection = doc.selection();
     let (line, column) = line_col(&doc.text, selection.head);
@@ -62,6 +54,8 @@ pub fn present(editor: &Editor) -> StatusBarViewModel {
 
     let settings = editor.view_settings();
     let tab_size = settings.usize("tab_size", 4);
+    // Sublime's defaults: the indentation and the syntax shown, line endings and encoding not.
+    let shown = |key: &str, default: bool| settings.bool(key, default);
     StatusBarViewModel {
         position,
         overwrite: editor.overwrite_status(doc.id),
@@ -70,20 +64,27 @@ pub fn present(editor: &Editor) -> StatusBarViewModel {
             .into_iter()
             .map(str::to_string)
             .collect(),
-        message,
-        indentation: if settings.bool("translate_tabs_to_spaces", false) {
-            editor.tr_args("Spaces: {size}", &[("size", &tab_size)])
-        } else {
-            editor.tr_args("Tab Size: {size}", &[("size", &tab_size)])
-        },
-        line_ending: doc.line_ending.label().to_string(),
+        indentation: shown("show_indentation", true).then(|| {
+            if settings.bool("translate_tabs_to_spaces", false) {
+                editor.tr_args("Spaces: {size}", &[("size", &tab_size)])
+            } else {
+                editor.tr_args("Tab Size: {size}", &[("size", &tab_size)])
+            }
+        }),
+        line_ending: shown("show_line_endings", false)
+            .then(|| doc.line_ending.label().to_string()),
         // A file in no encoding yet (plain ASCII, a new file) shows the one it will be saved in.
-        encoding: match doc.encoding {
-            Encoding::Undefined => Encoding::from_default_setting(settings.str("default_encoding")),
-            encoding => encoding,
-        }
-        .label()
-        .to_string(),
-        syntax: doc.syntax.clone(),
+        encoding: shown("show_encoding", false).then(|| {
+            match doc.encoding {
+                Encoding::Undefined => {
+                    Encoding::from_default_setting(settings.str("default_encoding"))
+                }
+                encoding => encoding,
+            }
+            .label()
+            .to_string()
+        }),
+        syntax: shown("show_syntax", true).then(|| doc.syntax.clone()),
+        ..empty
     }
 }

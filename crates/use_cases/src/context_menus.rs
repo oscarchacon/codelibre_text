@@ -10,7 +10,7 @@
 
 use entities::command::Command;
 use entities::document::{Document, DocumentError, DocumentId, SheetKind};
-use entities::encoding::{Decoding, Detection};
+use entities::encoding::Decoding;
 use entities::menu::{fill_menu, ContextMenuTarget, MenuItem};
 use entities::text::selected_text;
 use serde_json::{json, Value};
@@ -205,8 +205,9 @@ impl Editor {
     }
 
     /// `force_reopen_as {"type": "text"}` (the image's menu, "Reopen File as Text"): the active
-    /// image sheet becomes a view of the file's text in its place (an SVG's XML); a binary file
-    /// stays a picture and the status bar says why.
+    /// image sheet becomes a view of the file's text in its place (an SVG's XML), read as opening
+    /// a file reads it: a binary picture (a PNG) shows as hexadecimal, as in Sublime 4215; with
+    /// `enable_hexadecimal_encoding` off it stays a picture and the status bar says why.
     pub fn reopen_as_text(&mut self) {
         let Some(doc) = self.active_document() else {
             return;
@@ -224,11 +225,7 @@ impl Editor {
         };
         let id = self.next_document_id();
         let modified = self.gateways.file_system.modified(&path);
-        // As text, not as hexadecimal: a binary picture stays a picture.
-        let detection = Detection {
-            hexadecimal: false,
-            ..self.detection()
-        };
+        let detection = self.detection();
         let mut text =
             match Document::from_bytes(id, &path, bytes, modified, Decoding::Detect(detection)) {
                 Ok(doc) => doc,
@@ -247,6 +244,7 @@ impl Editor {
         self.gateways.syntaxes.forget(old);
         self.state.recently_used.retain(|used| *used != old);
         self.activate_document(id);
+        self.detect_indentation_on_load(id);
         self.plugin_event("on_load", id);
     }
 
