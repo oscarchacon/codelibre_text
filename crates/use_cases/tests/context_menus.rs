@@ -6,7 +6,7 @@ use entities::command::Command;
 use entities::layout::Layout;
 use entities::menu::{ContextMenuTarget, ContextMenus, MenuItem};
 use serde_json::{json, Value};
-use test_support::{open, World};
+use test_support::{open, status, World};
 use use_cases::gateways::PluginCommandKind::Text;
 use use_cases::gateways::PluginMessage;
 use use_cases::Editor;
@@ -265,13 +265,27 @@ fn an_image_s_menu_copies_its_path_opens_its_folder_and_reopens_it_as_text() {
     assert_ne!(doc.id, image, "a new view in its place");
     assert_eq!(names_in(&editor, 0), ["logo.gif"]);
 
+    // A binary picture shows as hexadecimal, as in Sublime 4215.
+    open(&mut editor, "/p/photo.png");
+    editor.reopen_as_text();
+    let doc = editor.active_document().unwrap();
+    assert_eq!(doc.sheet, entities::document::SheetKind::Text);
+    assert_eq!(doc.encoding, entities::encoding::Encoding::Hexadecimal);
+}
+
+#[test]
+fn without_hexadecimal_a_binary_picture_stays_a_picture() {
+    let world = World::new()
+        .with_preferences(json!({ "enable_hexadecimal_encoding": false }))
+        .with_file("/p/photo.png", vec![0x89, b'P', b'N', b'G', 0, 0]);
+    let mut editor = world.editor();
     open(&mut editor, "/p/photo.png");
     editor.reopen_as_text();
     assert_eq!(
         editor.active_document().unwrap().sheet,
-        entities::document::SheetKind::Image,
-        "a binary file stays a picture"
+        entities::document::SheetKind::Image
     );
+    assert!(status(&editor).contains("binary"));
 }
 
 #[test]

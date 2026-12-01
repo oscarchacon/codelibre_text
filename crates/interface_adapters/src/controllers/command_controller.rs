@@ -1209,7 +1209,7 @@ fn run_editor_command(editor: &mut Editor, command: &Command) {
             }
         }
         "set_encoding" => editor.set_encoding(command.str_arg("encoding")),
-        "detect_indentation" => editor.detect_indentation(),
+        "detect_indentation" => editor.detect_indentation(command.bool_arg("show_message", true)),
         "set_line_ending" => {
             let system = if cfg!(windows) {
                 LineEnding::Windows

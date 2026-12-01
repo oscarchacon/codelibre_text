@@ -953,14 +953,6 @@ msgstr "Remover pasta do projeto"
 msgid "Set syntax"
 msgstr "Definir sintaxe"
 
-#: crates/frameworks/src/views/status_bar.rs
-msgid "Toggle line endings"
-msgstr "Alternar fim de linha"
-
-#: crates/frameworks/src/views/status_bar.rs
-msgid "Toggle translate tabs to spaces"
-msgstr "Alternar tabulações como espaços"
-
 #: crates/use_cases/src/plugin_api.rs
 msgid "OK"
 msgstr "OK"
@@ -1829,6 +1821,30 @@ msgstr "Mostrar na barra lateral"
 #: assets/Default/Image Context.sublime-menu
 msgid "Reopen File as Text"
 msgstr "Reabrir o arquivo como texto"
+
+#: assets/Default/Encoding.sublime-menu
+msgid "Set Encoding"
+msgstr "Definir codificação"
+
+#: assets/Default/Line Endings.sublime-menu
+msgid "Windows Line Endings (CRLF)"
+msgstr "Fim de linha do Windows (CRLF)"
+
+#: assets/Default/Line Endings.sublime-menu
+msgid "Unix Line Endings (LF)"
+msgstr "Fim de linha do Unix (LF)"
+
+#: assets/Default/Line Endings.sublime-menu
+msgid "Mac OS 9 Line Endings (CR)"
+msgstr "Fim de linha do Mac OS 9 (CR)"
+
+#: crates/use_cases/src/indentation.rs
+msgid "Detect Indentation: Setting indentation to {size} spaces"
+msgstr "Detectar indentação: definindo a indentação como {size} espaços"
+
+#: crates/use_cases/src/indentation.rs
+msgid "Detect Indentation: Setting indentation to tabs"
+msgstr "Detectar indentação: definindo a indentação como tabulações"
 
 #: assets/Default/Main.sublime-menu
 msgid "Tab Selection"

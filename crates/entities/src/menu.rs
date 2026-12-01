@@ -59,6 +59,12 @@ pub struct ContextMenus {
     pub console_input: Vec<MenuItem>,
     /// `Image Context.sublime-menu`: an image sheet.
     pub image: Vec<MenuItem>,
+    /// `Encoding.sublime-menu`: the status bar's encoding (Set Encoding, Reopen with Encoding).
+    pub encoding: Vec<MenuItem>,
+    /// `Indentation.sublime-menu`: the status bar's indentation.
+    pub indentation: Vec<MenuItem>,
+    /// `Line Endings.sublime-menu`: the status bar's line endings.
+    pub line_endings: Vec<MenuItem>,
 }
 
 /// What a context menu was opened on: it picks the menu and fills its commands' arguments.
@@ -89,6 +95,16 @@ pub enum ContextMenuTarget {
     Widget { field: String },
     /// An image sheet: the picture's document. Its commands run with it active.
     Image { document: DocumentId },
+    /// A part of the status bar a click opens a menu on, as Sublime's does.
+    StatusBar(StatusBarMenu),
+}
+
+/// The parts of the status bar that open a menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StatusBarMenu {
+    Encoding,
+    Indentation,
+    LineEndings,
 }
 
 /// The widget id of the console's input field.
@@ -112,6 +128,9 @@ impl ContextMenuTarget {
             Self::Widget { field } if field == CONSOLE_INPUT => menus.console_input.clone(),
             Self::Widget { .. } => menus.widget.clone(),
             Self::Image { .. } => menus.image.clone(),
+            Self::StatusBar(StatusBarMenu::Encoding) => menus.encoding.clone(),
+            Self::StatusBar(StatusBarMenu::Indentation) => menus.indentation.clone(),
+            Self::StatusBar(StatusBarMenu::LineEndings) => menus.line_endings.clone(),
         }
     }
 
@@ -124,7 +143,7 @@ impl ContextMenuTarget {
         };
         let mut args = args.clone();
         match self {
-            Self::Text { .. } | Self::Widget { .. } | Self::Image { .. } => {}
+            Self::Text { .. } | Self::Widget { .. } | Self::Image { .. } | Self::StatusBar(_) => {}
             Self::SideBar { path, is_dir, .. } => {
                 fill_paths(&mut args, &[(path.clone(), *is_dir)]);
             }

@@ -1061,6 +1061,7 @@ impl FileSearchGateway for FakeFileSearch {
                     &pattern,
                     &self.disk.bytes(&file).unwrap_or_default(),
                     request.context_lines,
+                    request.detection,
                 ),
             };
             if let Some((lines, matches)) = found.filter(|(_, m)| *m > 0) {

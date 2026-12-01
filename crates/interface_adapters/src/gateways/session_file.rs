@@ -83,6 +83,9 @@ struct SessionFileDocument {
     /// Its encoding by Sublime's name (`view.encoding()`); none: `Undefined`.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     encoding: String,
+    /// The view's own settings (Sublime's session keeps them as `settings`).
+    #[serde(default, skip_serializing_if = "serde_json::Map::is_empty")]
+    settings: serde_json::Map<String, serde_json::Value>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -121,6 +124,7 @@ impl From<&Session> for SessionFile {
                         Encoding::Undefined => String::new(),
                         encoding => encoding.label().to_string(),
                     },
+                    settings: d.settings.clone(),
                 })
                 .collect(),
             active: session.active,
@@ -151,6 +155,7 @@ impl From<SessionFile> for Session {
                     regions: d.regions.into_iter().map(region_from_file).collect(),
                     folds: d.folds,
                     encoding: Encoding::from_name(&d.encoding).unwrap_or(Encoding::Undefined),
+                    settings: d.settings,
                 })
                 .collect(),
             active: file.active,

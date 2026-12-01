@@ -61,6 +61,10 @@ pub const WIDGET_CONTEXT_MENU: &str = asset!("Widget Context.sublime-menu");
 pub const TAB_SIDEBAR_CONTEXT_MENU: &str = asset!("Tab Sidebar Context.sublime-menu");
 pub const CONSOLE_INPUT_CONTEXT_MENU: &str = asset!("Console Input Widget Context.sublime-menu");
 pub const IMAGE_CONTEXT_MENU: &str = asset!("Image Context.sublime-menu");
+/// The menus a click on the status bar opens (Sublime's files of the same names).
+pub const ENCODING_MENU: &str = asset!("Encoding.sublime-menu");
+pub const INDENTATION_MENU: &str = asset!("Indentation.sublime-menu");
+pub const LINE_ENDINGS_MENU: &str = asset!("Line Endings.sublime-menu");
 /// Every built-in menu with its file name.
 pub const MENUS: &[(&str, &str)] = &[
     ("Main.sublime-menu", MAIN_MENU),
@@ -75,6 +79,9 @@ pub const MENUS: &[(&str, &str)] = &[
         CONSOLE_INPUT_CONTEXT_MENU,
     ),
     ("Image Context.sublime-menu", IMAGE_CONTEXT_MENU),
+    ("Encoding.sublime-menu", ENCODING_MENU),
+    ("Indentation.sublime-menu", INDENTATION_MENU),
+    ("Line Endings.sublime-menu", LINE_ENDINGS_MENU),
 ];
 pub const PREFERENCES: &str = asset!("Preferences.sublime-settings");
 /// What macOS changes of [`PREFERENCES`], as Sublime's `Preferences (OSX).sublime-settings`.

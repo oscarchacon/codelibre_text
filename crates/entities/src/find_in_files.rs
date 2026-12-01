@@ -20,6 +20,8 @@ use std::path::Path;
 
 use regex::Regex;
 
+use crate::document::LineEnding;
+use crate::encoding::{self, Decoding, Detection};
 use crate::find;
 use crate::project::matches_pattern;
 
@@ -152,21 +154,32 @@ pub struct FileHits {
     pub matches: usize,
 }
 
-/// A file Sublime does not search: it has a NUL byte.
-pub fn is_binary(bytes: &[u8]) -> bool {
-    bytes.contains(&0)
+/// A file's text as opening it reads it: its encoding detected as `detection` says (UTF-16,
+/// UTF-8, else `fallback_encoding`) and its line endings made `\n`; `None` for a binary file
+/// (null bytes outside UTF-16), which is not searched, never shown as hexadecimal.
+pub fn file_text(bytes: &[u8], detection: Detection) -> Option<String> {
+    let as_text = Detection {
+        hexadecimal: false,
+        ..detection
+    };
+    let (text, _) = encoding::decode(bytes, Decoding::Detect(as_text)).ok()?;
+    Some(LineEnding::split(text).1)
 }
 
-/// `search_text` over a file's bytes (`\r\n` read as `\n`); `None` when it is binary.
+/// A file Find in Files does not search: binary, as [`file_text`] finds it.
+pub fn is_binary(bytes: &[u8]) -> bool {
+    file_text(bytes, Detection::default()).is_none()
+}
+
+/// `search_text` over a file's bytes, read as [`file_text`] reads them; `None` when it is
+/// binary.
 pub fn search_bytes(
     pattern: &Regex,
     bytes: &[u8],
     context: usize,
+    detection: Detection,
 ) -> Option<(Vec<ResultLine>, usize)> {
-    if is_binary(bytes) {
-        return None;
-    }
-    let text = String::from_utf8_lossy(bytes).replace("\r\n", "\n");
+    let text = file_text(bytes, detection)?;
     Some(search_text(pattern, &text, context))
 }
 

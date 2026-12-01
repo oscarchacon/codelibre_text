@@ -11,7 +11,7 @@ edition 2021, egui/eframe 0.31, syntect 5 (`default-fancy`). Read `docs/architec
 - `crates/frameworks` — package `codelibre_text` = library (`lib.rs`: `compose()` composition root, egui views, `app.rs` loop,
   syntect engine, OS/library gateways) + thin `main.rs` (CLI + window).
 - `crates/test_support` — test doubles only (dev-dependency): `World` implements every gateway in memory.
-- `assets/Default/` — built-in keymaps, mousemaps (`Default (<platform>).sublime-mousemap`), main and context menus, palette, preferences, color schemes, and `Localization/` (`messages.pot` + one
+- `assets/Default/` — built-in keymaps, mousemaps (`Default (<platform>).sublime-mousemap`), main and context menus (and the status bar's: `Encoding`, `Indentation`, `Line Endings.sublime-menu`), palette, preferences, color schemes, and `Localization/` (`messages.pot` + one
   gettext `.po` per interface language, parsed by `gateways/po_file.rs`) (`include_str!` in `interface_adapters/src/gateways/builtin_resources.rs`).
 - `assets/python/` — the Python plugin host, our own `sublime` / `sublime_plugin` modules and `Default/` (the modules
   of Sublime's `Default` packages import; Sublime's is not loaded) (`include_str!` in
@@ -31,8 +31,9 @@ Keep Clean Architecture names: Entities, Use Cases, Controllers, Presenters, Vie
   needs a GPU or lavapipe) drives the whole window off screen (keys, clicks, a test plugin) and saves pictures to
   `target/tmp/gui-checks` to look at: extend its script when a change is visual. Its tests take turns (a lock in
   `start`, as each points the process's `CODELIBRE_TEXT_DATA` at its own profile), so no `--test-threads=1` is needed.
-- CI (`.github/workflows/ci.yml`) builds and runs both on Linux and Windows (clippy with `-D warnings`) for pushes to `main` / `develop`
-  and pull requests into them or a `release/**` branch (SonarQube is a TODO job there). macOS joins them when the commit has a tag `macos-test*` (pushed
+- CI (`.github/workflows/ci.yml`) builds and runs both on Linux and Windows (clippy with `-D warnings`, in its own job in parallel with the tests) for pushes to `main` / `develop`
+  and pull requests into them or a `release/**` branch (SonarQube is a TODO job there). CI compiles through sccache with
+  line-tables-only debug info, and Linux links with lld. macOS joins them when the commit has a tag `macos-test*` (pushed
   with it: `git push --atomic -f origin develop macos-test`; the tag starts no run of its own), a manual run with
   `macos` checked, and before every release build.
 - A tag `open-release/<version>` (`open-release.yml`) creates `release/<version>` from `main` and opens the pull request
@@ -51,7 +52,7 @@ Keep Clean Architecture names: Entities, Use Cases, Controllers, Presenters, Vie
   `use_cases/tests/documents.rs` sleeps 1.6 s (external-change check interval).
   `frameworks/tests/python_plugin_host.rs` runs a real Python 3 (skipped with a message when none is found): the 3.13 the
   installers bring once `sh packaging/python/fetch_python.sh target/debug/python` put it there (CI does), else the installed one.
-- `Cargo.lock` is gitignored. Dependencies build at `opt-level = 2` in dev (syntect is slow unoptimized).
+- `Cargo.lock` is committed (this is an application: reproducible builds, and CI's `rust-cache` keys on it). Dependencies build at `opt-level = 2` in dev (syntect is slow unoptimized).
 - Only positional `files` and `--fullscreen` are used from `crates/frameworks/src/cli.rs`.
 
 ## Adding things
@@ -157,7 +158,7 @@ Keep Clean Architecture names: Entities, Use Cases, Controllers, Presenters, Vie
   (`check_installed_packages`); `install_package_control` downloads Package Control there with `curl`.
 
 ## Pending work (read before starting new features)
-- `docs/roadmap.md` — what to do next, in order (multiple cursors, the find panel toggles and multi-selected tabs done; encodings next).
+- `docs/roadmap.md` — what to do next, in order (multiple cursors, the find panel toggles, multi-selected tabs and encodings done; display settings next, in five phases).
 - `docs/plugins.md` — Python plugins: phases A, B and C done; phase B's core (call ids, timers, view events, quick / input panels,
   dialogs, resources, scratch views, output panels and their results, build systems, the input panel's view, statuses
   and regions drawn, query_context, command hooks, input handlers, command metadata, projects); clones, windows,

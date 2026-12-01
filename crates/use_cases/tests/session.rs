@@ -115,6 +115,7 @@ fn session_document(
         regions: Vec::new(),
         folds: Vec::new(),
         encoding: Encoding::Undefined,
+        settings: Default::default(),
     }
 }
 
@@ -231,6 +232,54 @@ fn each_file_comes_back_in_the_encoding_it_had() {
 }
 
 #[test]
+fn a_view_s_own_settings_are_saved_and_come_back_over_the_guessed_indentation() {
+    let world = World::new()
+        .with_dir("/p")
+        .with_file("/p/a.yaml", "a:\n  b: 1\n");
+    let mut editor = world.editor_opening(&["/p"]);
+    open(&mut editor, "/p/a.yaml");
+    // Guessed: two spaces; then a Tab Width and Word Wrap chosen by hand.
+    editor.set_view_setting("tab_size", json!(8));
+    editor.toggle_view_setting("word_wrap");
+    editor.save_session(layout());
+    let settings = &saved(&world).documents[0].settings;
+    assert_eq!(settings.get("tab_size"), Some(&json!(8)));
+    assert_eq!(settings.get("word_wrap"), Some(&json!(true)));
+    assert_eq!(settings.get("translate_tabs_to_spaces"), Some(&json!(true)));
+
+    let mut document = session_document(Some("/p/a.yaml"), None, Selection::caret(0));
+    document.settings = settings.clone();
+    let world = World::new()
+        .with_file("/p/a.yaml", "a:\n  b: 1\n")
+        .with_session(Session {
+            documents: vec![document],
+            ..Default::default()
+        });
+    let editor = world.editor();
+    assert_eq!(editor.view_settings().usize("tab_size", 0), 8);
+    assert!(editor.view_settings().bool("word_wrap", false));
+}
+
+#[test]
+fn the_files_of_the_session_have_their_indentation_guessed() {
+    let world = World::new()
+        .with_file("/p/a.yaml", "a:\n  b:\n    c: 1\n")
+        .with_session(Session {
+            documents: vec![session_document(
+                Some("/p/a.yaml"),
+                None,
+                Selection::caret(0),
+            )],
+            ..Default::default()
+        });
+    let editor = world.editor();
+    assert!(editor
+        .view_settings()
+        .bool("translate_tabs_to_spaces", false));
+    assert_eq!(editor.view_settings().usize("tab_size", 0), 2);
+}
+
+#[test]
 fn the_session_is_not_restored_without_hot_exit() {
     let world = World::new()
         .with_preferences(json!({ "hot_exit": false }))
@@ -271,6 +320,7 @@ fn listeners_hear_on_load_for_the_files_of_the_session() {
         regions: Vec::new(),
         folds: Vec::new(),
         encoding: Encoding::Undefined,
+        settings: Default::default(),
     };
     let session = Session {
         folders: vec![],

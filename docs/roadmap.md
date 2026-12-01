@@ -153,12 +153,12 @@ Since 2026-11-26 also the panel's other options, Sublime's `toggle_wrap`, `toggl
 Left for later: when Sublime takes the area exactly (its find panel follows the selection through UI events a
 plugin cannot cause, so the probe could not tell toggle time from panel opening).
 
-## 3. Encodings
+## 3. Encodings (done, 2026-11-30)
 
 `default_encoding`, `fallback_encoding`, `set_encoding`, `reopen {encoding}`, `detect_indentation`: about files
-opening and saving right, not only comfort. Today a file is UTF-8, UTF-8 with BOM or else ISO 8859-1, and one with a
-null byte in its first 8 KB does not open ("looks like a binary file"), so UTF-16 files do not open at all. Planned
-in three phases (2026-11-30), each a commit of its own, on `docs/update-gap-analysis`:
+opening and saving right, not only comfort. Before, a file was UTF-8, UTF-8 with BOM or else ISO 8859-1, and one with a
+null byte in its first 8 KB did not open ("looks like a binary file"), so UTF-16 files did not open at all. Done in
+three phases (2026-11-30), each a commit of its own, on `docs/update-gap-analysis`:
 
 - [x] **Phase 1 — Reading and saving** (2026-11-30; `entities::encoding`, `Document::from_bytes` / `to_bytes`):
   - Sublime's encodings by its names (`view.encoding()`, the menus' `encoding` arguments, ignoring case): UTF-8 and
@@ -174,9 +174,13 @@ in three phases (2026-11-30), each a commit of its own, on `docs/update-gap-anal
     is not pairs of digits is not saved.
   - The three settings in `assets/Default/Preferences.sublime-settings`, the new messages in every `.po`, tests in
     `entities/tests/encoding.rs`, `entities/tests/document.rs` and the use cases' (open, reload, save, session).
-  - "Reopen File as Text" on a picture still does not open a binary one (as hexadecimal or otherwise).
-  - To check against Sublime: its hexadecimal layout (ours: 16 bytes a line, groups of two bytes, lowercase), what
-    `view.encoding()` answers for a new view and plain ASCII (ours: `Undefined`) and what the status bar shows then.
+  - Checked against Sublime 4215 (2026-12-01, a portable copy run with a probe plugin, as "Checking against Sublime
+    itself" in `docs/plugins.md` says): `view.encoding()` is `Undefined` for a new view (even after non-ASCII typing)
+    and for plain ASCII, as ours; its hexadecimal layout is 16 bytes a line in groups of two lowercase bytes, each whole
+    group followed by a space or, the eighth, by a line break, an odd last byte alone (ours since then); a byte its
+    encoding has no character for (0xA1 in ISO 8859-6) reads as U+0000 and is written back as a null byte, the
+    encoding kept (ours since then; it was U+FFFD, which made the save fall back to UTF-8); "Reopen File as Text" on a
+    PNG shows it as hexadecimal (ours since then; it stayed a picture).
 - [x] **Phase 2 — Commands and menus** (2026-11-30; `use_cases/src/encodings.rs`):
   - `save {encoding}` (File > Save with Encoding, 39 entries), `reopen {encoding}` (File > Reopen with Encoding, 36:
     no "with BOM"; it reads the file again in that encoding, discarding changes, undoable as a revert, and listeners
@@ -186,30 +190,87 @@ in three phases (2026-11-30), each a commit of its own, on `docs/update-gap-anal
   - The session keeps each file's encoding (`encoding`, Sublime's name; none for `Undefined`), read again with
     `Decoding::reloading`, so one chosen with Reopen survives a restart.
   - The menus' captions (encoding names: the region translated, the code page kept) in every `.po`.
-  - Left for later: Sublime's status bar opens `Encoding.sublime-menu` (Set Encoding / Reopen with Encoding) on a
-    click on the encoding; ours does nothing there yet. Whether Sublime marks the view dirty after `set_encoding` is
-    not checked (ours does not).
-- [ ] **Phase 3 — `detect_indentation`**:
+  - The status bar as Sublime's (2026-12-01): a click on the encoding, the line endings or the indentation opens
+    `Encoding`, `Line Endings` or `Indentation.sublime-menu` (Sublime's own files, in `assets/Default`; their
+    checkboxes are the active view's), as a menu of `ContextMenuTarget::StatusBar`; `show_encoding` and
+    `show_line_endings` (default false, Sublime's), `show_indentation` and `show_syntax` (default true) say what it
+    shows. `reopen {"encoding": "Undefined"}` detects with the user's `fallback_encoding` and
+    `enable_hexadecimal_encoding`.
+  - Find in Files reads each file as opening it does (2026-12-01; `find_in_files::file_text`, the request's
+    `detection`): UTF-16 with or without a byte order mark is searched (it was skipped as binary for its zero
+    bytes), a file not in UTF-8 is read in `fallback_encoding` (its accented letters were U+FFFD, so searching for
+    them found nothing), and classic Mac (CR) files are searched line by line, as Sublime 4215's Find in Files does
+    (checked 2026-12-01).
+  - `set_encoding` (the command and `view.set_encoding()`) makes the file dirty until it is saved, as in Sublime
+    4215 (`Document`'s saved encoding, like its saved line endings); on a hexadecimal view it keeps the digits, which
+    the next save writes as text, as Sublime does.
+- [x] **Phase 3 — `detect_indentation`** (2026-11-30; fixed 2026-12-01):
   - The setting (default true): on load, tabs or spaces and `tab_size` from the file's leading white space, as the
-    view's own settings; the `detect_indentation` command (View > Indentation > Guess Settings From Buffer).
-  - View > Indentation as in Sublime (Indent Using Spaces, Tab Width 1–8, Convert Indentation) and View > Line
-    Endings, which our View menu lacks (the status bar's click is the only way today).
+    view's own settings; the `detect_indentation` command (View > Indentation > Guess Settings From Buffer). The rule is
+    `entities::indentation`, as Sublime 4215 answered on probe files (2026-12-01): the first 16 384 chars
+    (`SAMPLE_CHARS`); blank lines and block-comment middle lines are left out; the lines indented with a tab and those
+    with two spaces or more are counted, and the more common wins (tabs on a tie), so a stray line does not decide;
+    a text indented only with one space says nothing; the tab size is the most common rise between the levels of
+    space-indented lines (a smaller one on a tie, not a rise of one space nor the line after a tab-indented one),
+    also when tabs win. `use_cases::indentation` puts it in the view's settings on open (`documents.rs`), on session
+    restore (`session.rs`) and on "Reopen File as Text". The command with `show_message` (default true; not on load)
+    says "Detect Indentation: Setting indentation to tabs" or "… to N spaces" (Sublime's words, from its binary; the
+    end of its message is inferred).
+  - The session keeps each view's own settings (`settings`, as Sublime's session): on restore the indentation is
+    guessed again and the saved settings come back over it, so a Tab Width or Word Wrap chosen by hand survives.
+  - View > Indentation as in Sublime (Indent Using Spaces, Tab Width 1–8, Convert Indentation) and View > Line Endings
+    (Windows / Unix / Mac OS 9), which our View menu lacked. `set_setting` / `toggle_setting` set the active view's
+    setting (`use_cases::preferences::set_view_setting` / `toggle_view_setting`), as Sublime's are view-specific; with no
+    view they set the window's for the session. `expand_tabs` / `unexpand_tabs` with `set_translate_tabs` also flip
+    `translate_tabs_to_spaces` after converting.
+  - Line endings gain Mac OS 9 (CR): `LineEnding::Cr` (`label()` "CR", `set_line_ending` `type: "cr"`), detected only
+    when no line ends in `\n`; a lone `\r` in a Unix or Windows file stays text (2026-12-01: it used to turn the whole
+    file into CR, rewriting every line ending on save).
+  - GUI script: `indentation_and_line_endings_as_drawn` (also the status bar's three menus).
+  - Nothing of this point is left unchecked against Sublime. The file settings the gap analysis counted with it
+    (`reload_file_on_change`, `save_on_focus_lost`…) are not encodings: they go with points 5 and 6.
 
 ## 4. Display settings and the status bar
 
-`draw_white_space`, `match_brackets*`, `match_selection`, `font_face`, `draw_indent_guides`, `caret_style`,
-`wrap_width`, `line_padding_*`, and the status bar's `show_*`.
+The "Display" and "Status bar" settings of `docs/sublime-gap-analysis.md` (about 35; `show_encoding`,
+`show_line_endings`, `show_indentation` and `show_syntax` done 2026-12-01 with the encodings). They touch parts of
+different risk: some only paint over the text, others change how it is laid out, which `drag_select::Rows`, wrapped
+lines' rows and the plugins' geometry (`entities/src/view_geometry.rs`) depend on. In five phases, least risky first,
+each a commit of its own; before each, check its settings' defaults and behavior against Sublime 4215 (a portable
+copy with a probe plugin, "Checking against Sublime itself" in `docs/plugins.md`), and extend the GUI script.
+
+- [ ] **Phase 1 — Status bar and window title** (presenters only): `show_line_column` (and its `compact` value),
+  `selection_description_column_type` (virtual columns or chars), `show_full_path` and `show_rel_path` (the title).
+- [ ] **Phase 2 — Painting without changing the layout** (`views/editor_view.rs`, settings into `EditorViewModel`):
+  `draw_white_space` (`selection` / `all` / `none` and its list form), `draw_unicode_white_space`,
+  `control_character_style`, `draw_indent_guides` and `indent_guide_options` (normal / active guides),
+  `ruler_style` and `ruler_width`, `relative_line_numbers`, `highlight_line_number`, `highlight_gutter`,
+  `fold_style` (when the fold buttons show), `inactive_sheet_dimming`.
+- [ ] **Phase 3 — Matching** (rules in `entities`, painted by the view): `match_brackets` and its `_angle`, `_braces`,
+  `_content`, `_square`; `match_tags` (by scope, as `fold_tag_attributes` finds tags); `match_selection` (the other
+  occurrences of the selected word, outlined).
+- [ ] **Phase 4 — The caret**: `caret_style` (`smooth`, `phase`, `blink`, `solid`, `wide`), `block_caret`,
+  `caret_extra_width`, `caret_extra_top`, `caret_extra_bottom`, `hide_pointer_while_typing`. First find out how
+  much of egui's `TextEdit` caret can be changed (or whether ours must paint it, as the extra selections are).
+- [ ] **Phase 5 — Font and layout** (the riskiest: the text's geometry changes): `font_face` and `font_options`
+  (a gateway that finds the system's fonts; egui loads them), `theme_font_options`, `line_padding_top` /
+  `line_padding_bottom`, `wrap_width`, `wrap_width_style`, `indent_subsequent_lines`, `draw_centered`, `margin`,
+  `scroll_context_lines`, `scroll_speed`, `minimap_horizontal_scrolling`, `draw_unicode_bidi`. `ViewGeometry`,
+  `drag_select::Rows` and the plugins' `text_to_layout` must keep matching what is drawn.
 
 ## 5. Small commands
 
 `wrap_lines` (Alt+Q), bookmarks (`toggle_bookmark`, `next_bookmark`…), `expand_selection_to_paragraph`,
-`switch_file` (Alt+O), `close_tag`, `toggle_overwrite`, the mark (`set_mark`, `select_to_mark`…).
+`switch_file` (Alt+O), `close_tag`, `toggle_overwrite`, the mark (`set_mark`, `select_to_mark`…), and the file
+settings `reload_file_on_change`, `reload_file_in_background`, `always_prompt_for_file_reload`, `save_on_focus_lost`
+(Sublime's is `Default/save_on_focus_lost.py`) and `image_file_patterns`.
 
 ## 6. Larger features, later
 
 Macro recording (`toggle_record_macro`, `save_macro`), the symbol index (`goto_definition`,
 `goto_symbol_in_project`), `mini_diff` and git, spell checking, themes (`select_theme`, `ui_scale`), projects and
-workspaces, several windows, highlighting above 4 MB.
+workspaces, several windows (with `close_windows_when_empty`, `open_files_in_new_window`, `create_window_at_startup`),
+highlighting above 4 MB.
 
 ## Infrastructure
 

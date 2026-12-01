@@ -1,4 +1,4 @@
-# Sublime Text gap analysis (2026-11-30)
+# Sublime Text gap analysis (2026-12-01)
 
 What CodeLibre Text still lacks of Sublime Text 4, by feature. The order to take it in is `docs/roadmap.md`;
 `docs/sublime-native-commands.md` lists the native commands with the arguments and settings each one reads (check it
@@ -12,7 +12,7 @@ against the controllers) or a command class in `assets/python`; a setting, when 
 (by hand: `theme` and `margin` match other things and are not read; `auto_match_enabled` is read by the keymaps'
 contexts). The first count, on 2026-10-26 by a looser method, was 88 / 287 commands and 17 / 200 settings.
 
-Totals: **178 / 285** commands handled, **50 / 200** settings read.
+Totals: **181 / 285** commands handled, **58 / 200** settings read (on 2026-11-30, before the encodings: 178 and 50).
 
 "Native" = built into `sublime_text.exe` (`docs/sublime-native-commands.md`); "Python" = a command of Sublime's
 `Default` package, to port as a Rust use case (Sublime's `Default` is not loaded as a plugin).
@@ -26,13 +26,13 @@ Multiple cursors (`select_lines`, `split_selection_into_lines`, `find_all_under`
 groups), the tab commands (`close_*_by_index`, `close_unmodified*`, `close_deleted_files`, `close_selected`,
 `close_unselected`, `focus_by_index`, `select_last_tab`, multi-selected tabs, `toggle_tabs`), the find panel's toggles,
 Find in Files (results in a tab, side by side), snippet fields, `paste_from_history`, the side bar's commands, recent
-files and folders, `toggle_minimap`, `toggle_menu`, `open_url`, build systems, completions, plugins and Package Control.
+files and folders, `toggle_minimap`, `toggle_menu`, `open_url`, build systems, completions, plugins and Package Control,
+and the encodings (`set_encoding`, `reopen` and `save` with an encoding, `detect_indentation`, the status bar's menus).
 
 ## Commands, grouped by feature
 
 | Feature | Missing commands | Origin | Roadmap |
 |---|---|---|---|
-| Encoding | `detect_indentation` (`set_encoding`, `reopen {encoding}` and `save {encoding}` done 2026-11-30) | native | 3 |
 | Text editing | `wrap_lines` (Alt+Q), `close_tag`, `auto_indent_tag`, `wrap_block`, `toggle_overwrite` (`overwrite`), `scroll_lines` (Ctrl+Up/Down), `show_at_center`, `sort_selection`, `permute_selection`, `convert_ident_case`, `arithmetic`, `rot13`, `encode_html_entities` | native / py | 5 |
 | Selection | `expand_selection_to_paragraph`, `expand_selection` with `to: scope / tag` (the rest is done), `invert_selection` | native | 5 |
 | Bookmarks | `toggle_bookmark`, `next_bookmark`, `prev_bookmark`, `clear_bookmarks`, `select_all_bookmarks`, `select_bookmark` | native | 5 |
@@ -53,9 +53,10 @@ files and folders, `toggle_minimap`, `toggle_menu`, `open_url`, build systems, c
 
 ## Settings not yet read (most user-visible first)
 
-- Files (roadmap 3; `default_encoding`, `fallback_encoding` and `enable_hexadecimal_encoding` done 2026-11-30): `detect_indentation`,
-  `reload_file_on_change`, `reload_file_in_background`, `always_prompt_for_file_reload`, `save_on_focus_lost`,
-  `image_file_patterns`, `close_windows_when_empty`, `open_files_in_new_window`, `create_window_at_startup`.
+- Files (roadmap 3, the encodings, is done: `default_encoding`, `fallback_encoding`, `enable_hexadecimal_encoding` and
+  `detect_indentation`): `reload_file_on_change`, `reload_file_in_background`, `always_prompt_for_file_reload`,
+  `save_on_focus_lost`, `image_file_patterns` (roadmap 5); `close_windows_when_empty`, `open_files_in_new_window`,
+  `create_window_at_startup` (roadmap 6, with several windows).
 - Display (roadmap 4): `font_face`, `font_options`, `theme_font_options`, `draw_white_space`, `draw_unicode_white_space`,
   `draw_unicode_bidi`, `control_character_style`, `draw_indent_guides`, `indent_guide_options`, `match_brackets` (and
   `_angle`, `_braces`, `_content`, `_square`), `match_selection`, `match_tags`, `caret_style`, `block_caret`,
@@ -63,7 +64,7 @@ files and folders, `toggle_minimap`, `toggle_menu`, `open_url`, build systems, c
   `relative_line_numbers`, `highlight_line_number`, `highlight_gutter`, `ruler_style`, `ruler_width`, `margin`,
   `draw_centered`, `fold_style`, `inactive_sheet_dimming`, `scroll_context_lines`, `scroll_speed`,
   `minimap_horizontal_scrolling`, `hide_pointer_while_typing`.
-- Status bar (roadmap 4): `show_encoding`, `show_line_endings`, `show_line_column`, `show_syntax`, `show_indentation`,
+- Status bar (roadmap 4; `show_encoding`, `show_line_endings`, `show_syntax` and `show_indentation` done 2026-12-01): `show_line_column`,
   `selection_description_column_type`, `show_full_path`, `show_rel_path`.
 - Editing: `smart_indent`, `auto_close_tags`, `shift_tab_unindent`, `indent_to_bracket`, `use_tab_stops`,
   `trim_automatic_white_space`, `drag_text`, `ignored_snippets`.
