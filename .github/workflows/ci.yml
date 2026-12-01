@@ -85,6 +85,10 @@ jobs:
       CARGO_TERM_COLOR: always
       RUSTC_WRAPPER: sccache
       SCCACHE_GHA_ENABLED: true
+      # The Actions cache blob storage rate-limits reads from time to time (503 "Egress is over the
+      # account limit"); without this, sccache refuses to start and the whole build fails. With it,
+      # an unreadable cache is just an empty one (misses, slower run, but green).
+      SCCACHE_IGNORE_SERVER_IO_ERROR: 1
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@v4
@@ -124,6 +128,7 @@ jobs:
       CARGO_TERM_COLOR: always
       RUSTC_WRAPPER: sccache
       SCCACHE_GHA_ENABLED: true
+      SCCACHE_IGNORE_SERVER_IO_ERROR: 1
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@v4
