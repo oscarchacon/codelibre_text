@@ -90,6 +90,21 @@ fn reopen_discards_the_changes_and_can_be_undone() {
 }
 
 #[test]
+fn reopen_as_undefined_detects_with_the_user_s_settings() {
+    // 0xE4 0xE0: "да" in Cyrillic (Windows 1251), the fallback chosen; "äà" in Sublime's default.
+    let world = World::new()
+        .with_preferences(serde_json::json!({ "fallback_encoding": "Cyrillic (Windows 1251)" }))
+        .with_file("/p/a.txt", vec![0xE4, 0xE0]);
+    let mut editor = world.editor();
+    open(&mut editor, "/p/a.txt");
+    editor.reopen_with_encoding("Western (Windows 1252)");
+    assert_eq!(editor.active_document().unwrap().text, "äà");
+
+    editor.reopen_with_encoding("Undefined");
+    assert_eq!(editor.active_document().unwrap().text, "да");
+}
+
+#[test]
 fn reopen_does_nothing_on_a_view_without_a_file() {
     let world = World::new();
     let mut editor = world.editor();

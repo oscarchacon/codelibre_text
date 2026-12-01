@@ -562,17 +562,17 @@ impl App {
                 .show(ctx, |ui| menu_bar::show(ui, &menu, &mut events));
         }
 
+        let open_menu = presenters::menu::present_context_menu(&self.editor, view);
         if view.show_status_bar {
             let status = presenters::status_bar::present(&self.editor);
             egui::TopBottomPanel::bottom("status_bar")
                 .exact_height(24.0)
                 .frame(egui::Frame::new().fill(chrome.panel_bg))
                 .show(ctx, |ui| {
-                    status_bar::show(ui, chrome, &translations, &status, &mut events)
+                    let menu = open_menu.as_ref();
+                    status_bar::show(ui, chrome, &translations, &status, menu, &mut events)
                 });
         }
-
-        let open_menu = presenters::menu::present_context_menu(&self.editor, view);
         if let Some(input) = presenters::quick_panel::present_input_panel(&self.editor, view) {
             egui::TopBottomPanel::bottom("input_panel")
                 .frame(

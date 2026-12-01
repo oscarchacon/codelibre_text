@@ -49,6 +49,19 @@ fn cr_files_are_read_as_lf_and_written_back_as_cr() {
 }
 
 #[test]
+fn a_lone_cr_in_a_unix_or_windows_file_is_text_kept_as_it_is() {
+    let mut unix = from_bytes(b"a\nb\rc\n");
+    assert_eq!(unix.line_ending, LineEnding::Unix);
+    assert_eq!(unix.text, "a\nb\rc\n");
+    assert_eq!(saved(&mut unix), b"a\nb\rc\n");
+
+    let mut windows = from_bytes(b"a\r\nb\rc\r\n");
+    assert_eq!(windows.line_ending, LineEnding::Windows);
+    assert_eq!(windows.text, "a\nb\rc\n");
+    assert_eq!(saved(&mut windows), b"a\r\nb\rc\r\n");
+}
+
+#[test]
 fn lf_files_stay_lf() {
     let mut doc = from_bytes(b"a\nb");
     assert_eq!(doc.line_ending, LineEnding::Unix);

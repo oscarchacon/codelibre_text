@@ -159,6 +159,7 @@ impl Editor {
             context_lines: settings.usize("find_in_files_context_lines", 2),
             max_file_size: settings.usize("find_in_files_max_file_size", 104_857_600) as u64,
             open_texts,
+            detection: self.detection(),
         };
         let tab = if self.find_use_buffer() {
             Some(self.open_find_results_tab())

@@ -3,6 +3,10 @@
 
 use std::collections::BTreeMap;
 
+/// How many lines of a file are looked at: enough to see how it is indented, without reading
+/// a big file whole each time it opens.
+pub const SAMPLE_LINES: usize = 10_000;
+
 /// What `detect_indentation` reads from a file's text: whether its lines are indented with
 /// spaces (`spaces`, so `translate_tabs_to_spaces`), and with which `tab_size` (none when the
 /// text shows no clear step, so the current tab size stays).
@@ -12,18 +16,21 @@ pub struct Indentation {
     pub tab_size: Option<usize>,
 }
 
-/// Sublime's `detect_indentation`: the text's indentation from its leading white space. Blank
-/// lines and the middle lines of a block comment (`*` as the first non-space character) are
-/// left out, as they do not show the code's indentation. Tabs win over spaces (the tab size is
-/// then left alone). With spaces, the step between levels is the most common difference between
-/// consecutive levels; a difference of one space is alignment, not indentation, so it does not
-/// change the tab size.
+/// Sublime's `detect_indentation`: the text's indentation from the leading white space of its
+/// first [`SAMPLE_LINES`] lines. Blank lines and the middle lines of a block comment (`*` as the
+/// first non-space character) are left out, as they do not show the code's indentation.
+///
+/// Lines indented with a tab and lines indented with two spaces or more are counted: the more
+/// common wins (tabs on a tie), so a stray line of the other kind does not decide. With spaces,
+/// the step between levels is the most common difference between consecutive levels of the
+/// space-indented lines; a difference of one space is alignment, not indentation, so it does
+/// not change the tab size. With tabs the tab size is left alone.
 pub fn detect(text: &str) -> Option<Indentation> {
     let mut levels: Vec<usize> = Vec::new();
-    let mut tabs = false;
-    let mut indented = false;
+    let mut tab_lines = 0usize;
+    let mut space_lines = 0usize;
 
-    for line in text.lines() {
+    for line in text.lines().take(SAMPLE_LINES) {
         let leading = line.len() - line.trim_start_matches([' ', '\t']).len();
         // Blank lines and block-comment continuations (`*` as the first non-space character)
         // do not show the code's indentation, so they are left out altogether.
@@ -31,22 +38,23 @@ pub fn detect(text: &str) -> Option<Indentation> {
         if rest.is_empty() || rest.starts_with('*') {
             continue;
         }
-        if line[..leading].contains('\t') {
-            tabs = true;
+        if line.starts_with('\t') {
+            tab_lines += 1;
+        } else if !line[..leading].contains('\t') {
+            if leading > 1 {
+                space_lines += 1;
+            }
+            levels.push(leading);
         }
-        if leading > 0 {
-            indented = true;
-        }
-        levels.push(leading);
     }
 
-    if tabs {
+    if tab_lines > 0 && tab_lines >= space_lines {
         return Some(Indentation {
             spaces: false,
             tab_size: None,
         });
     }
-    if !indented {
+    if levels.iter().all(|&level| level == 0) {
         return None;
     }
     Some(Indentation {

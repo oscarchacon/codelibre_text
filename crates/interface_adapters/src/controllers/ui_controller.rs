@@ -4,7 +4,7 @@
 use std::path::PathBuf;
 
 use entities::command::Command;
-use entities::document::{DocumentId, LineEnding};
+use entities::document::DocumentId;
 use entities::find::FindOptions;
 use entities::menu::ContextMenuTarget;
 use entities::selection::Selection;
@@ -149,8 +149,6 @@ pub enum UiEvent {
     CloseFindPanel,
 
     SyntaxClicked,
-    IndentationClicked,
-    LineEndingClicked,
 
     /// The text widget changed the document's text (typing, its own undo, paste…).
     TextEdited(DocumentId),
@@ -509,20 +507,6 @@ pub fn handle(editor: &mut Editor, view: &mut ViewState, event: UiEvent) {
             "show_overlay",
             serde_json::json!({ "overlay": "command_palette", "text": "Set Syntax: " }),
         )),
-        UiEvent::IndentationClicked => view.queue_command(Command::with_args(
-            "toggle_setting",
-            serde_json::json!({ "setting": "translate_tabs_to_spaces" }),
-        )),
-        UiEvent::LineEndingClicked => {
-            let next = match editor.active_document().map(|d| d.line_ending) {
-                Some(LineEnding::Windows) => "unix",
-                _ => "windows",
-            };
-            view.queue_command(Command::with_args(
-                "set_line_ending",
-                serde_json::json!({ "type": next }),
-            ));
-        }
 
         UiEvent::TextEdited(document) => editor.note_text_edited(document),
         UiEvent::TextClicked(_) => editor.note_text_clicked(),

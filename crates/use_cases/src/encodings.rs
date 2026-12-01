@@ -57,10 +57,22 @@ impl Editor {
             }
         };
         let modified = self.gateways.file_system.modified(&path);
-        // Decoding in a chosen encoding never fails (bytes it lacks become U+FFFD).
-        let Ok(fresh) = Document::from_bytes(id, &path, bytes, modified, Decoding::As(encoding))
-        else {
-            return;
+        // `Undefined` reads it as opening it would (with the user's `fallback_encoding` and
+        // `enable_hexadecimal_encoding`); decoding in a chosen encoding never fails (bytes it
+        // lacks become U+FFFD).
+        let decoding = match encoding {
+            Encoding::Undefined => Decoding::Detect(self.detection()),
+            chosen => Decoding::As(chosen),
+        };
+        let fresh = match Document::from_bytes(id, &path, bytes, modified, decoding) {
+            Ok(fresh) => fresh,
+            Err(_) => {
+                self.notify(self.tr_args(
+                    "{path} looks like a binary file",
+                    &[("path", &path.display())],
+                ));
+                return;
+            }
         };
         self.state.documents[index].reload_from(fresh);
         self.plugin_event("on_reload", id);

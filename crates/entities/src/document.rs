@@ -43,6 +43,19 @@ impl LineEnding {
             LineEnding::Cr => "CR",
         }
     }
+
+    /// A file's text with its line endings found and made `\n`. Classic Mac (CR) only when no
+    /// line ends in `\n`: a lone `\r` in a Unix or Windows file is part of its text (kept as it
+    /// is, so saving gives the same bytes back).
+    pub fn split(text: String) -> (LineEnding, String) {
+        if text.contains("\r\n") {
+            (LineEnding::Windows, text.replace("\r\n", "\n"))
+        } else if text.contains('\r') && !text.contains('\n') {
+            (LineEnding::Cr, text.replace('\r', "\n"))
+        } else {
+            (LineEnding::Unix, text)
+        }
+    }
 }
 
 /// A file's bytes for saving it.
@@ -305,14 +318,7 @@ impl Document {
     ) -> Result<Self, DocumentError> {
         let (text, encoding) =
             encoding::decode(&bytes, decoding).map_err(|_| DocumentError::Binary)?;
-        let line_ending = if text.contains("\r\n") {
-            LineEnding::Windows
-        } else if text.contains('\r') {
-            LineEnding::Cr
-        } else {
-            LineEnding::Unix
-        };
-        let text = text.replace("\r\n", "\n").replace('\r', "\n");
+        let (line_ending, text) = LineEnding::split(text);
         let mut doc = Self::new_untitled(id, line_ending);
         doc.saved_text = text.clone();
         doc.text = text;
