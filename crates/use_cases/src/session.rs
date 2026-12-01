@@ -179,7 +179,7 @@ impl Editor {
                 path => {
                     let mut doc = Document::new_untitled(id, self.default_line_ending());
                     doc.path = path.clone();
-                    doc.encoding = saved.encoding;
+                    doc.restore_encoding(saved.encoding);
                     doc
                 }
             };

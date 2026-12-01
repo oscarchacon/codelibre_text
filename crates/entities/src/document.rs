@@ -88,6 +88,7 @@ pub struct Document {
     pub line_ending: LineEnding,
     saved_line_ending: LineEnding,
     pub encoding: Encoding,
+    saved_encoding: Encoding,
     /// Name of the syntax used to highlight it (e.g. `Rust`, `Plain Text`).
     pub syntax: String,
     /// When the file was last read or written; used to notice changes made by other programs.
@@ -259,6 +260,7 @@ impl Document {
             line_ending,
             saved_line_ending: line_ending,
             encoding: Encoding::Undefined,
+            saved_encoding: Encoding::Undefined,
             syntax: "Plain Text".into(),
             modified_at: None,
             group: 0,
@@ -323,6 +325,7 @@ impl Document {
         doc.saved_text = text.clone();
         doc.text = text;
         doc.encoding = encoding;
+        doc.saved_encoding = encoding;
         doc.path = Some(path.to_path_buf());
         doc.modified_at = modified_at;
         Ok(doc)
@@ -381,6 +384,7 @@ impl Document {
         view.saved_text = self.saved_text.clone();
         view.saved_line_ending = self.saved_line_ending;
         view.encoding = self.encoding;
+        view.saved_encoding = self.saved_encoding;
         view.syntax = self.syntax.clone();
         view.modified_at = self.modified_at;
         view.group = self.group;
@@ -424,6 +428,7 @@ impl Document {
         self.saved_line_ending = source.saved_line_ending;
         self.line_ending = source.line_ending;
         self.encoding = source.encoding;
+        self.saved_encoding = source.saved_encoding;
         self.modified_at = source.modified_at;
         self.syntax = source.syntax.clone();
         self.read_only = source.read_only;
@@ -437,6 +442,7 @@ impl Document {
         self.scratch_name = None;
         self.saved_text = self.text.clone();
         self.saved_line_ending = self.line_ending;
+        self.saved_encoding = self.encoding;
         self.modified_at = modified_at;
     }
 
@@ -449,10 +455,19 @@ impl Document {
         self.note_text_changed();
         self.saved_text = fresh.saved_text;
         self.encoding = fresh.encoding;
+        self.saved_encoding = fresh.encoding;
         self.line_ending = fresh.line_ending;
         self.saved_line_ending = fresh.line_ending;
         self.modified_at = fresh.modified_at;
         self.set_selection(Selection::caret(caret));
+    }
+
+    /// The encoding a view comes back with (the session): what it is saved in, so the view is
+    /// not dirty for it. Changing `encoding` itself (`set_encoding`) makes it dirty, as in
+    /// Sublime, until it is saved.
+    pub fn restore_encoding(&mut self, encoding: Encoding) {
+        self.encoding = encoding;
+        self.saved_encoding = encoding;
     }
 
     /// Puts back unsaved text (hot exit); the document stays dirty.
@@ -472,7 +487,9 @@ impl Document {
         !self.read_only
             && !self.scratch
             && (self.text != self.saved_text
-                || (self.path.is_some() && self.line_ending != self.saved_line_ending))
+                || (self.path.is_some()
+                    && (self.line_ending != self.saved_line_ending
+                        || self.encoding != self.saved_encoding)))
     }
 
     /// Tab title. Untitled buffers are named after their first line, as in Sublime.

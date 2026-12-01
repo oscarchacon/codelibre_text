@@ -131,6 +131,7 @@ fn utf16_files_open_and_are_written_back_with_their_line_endings() {
 fn binary_files_open_as_hexadecimal_and_are_written_back_as_bytes() {
     let mut doc = from_bytes(&[b'M', b'Z', 0, 1, 0xFF]);
     assert_eq!(doc.text, "4d5a 0001 ff");
+    // (Sublime's layout: a space after each whole group, the odd last byte alone.)
     assert_eq!(doc.encoding, Encoding::Hexadecimal);
     doc.text = "4d5a 0002\nff".into();
     assert_eq!(saved(&mut doc), vec![b'M', b'Z', 0, 2, 0xFF]);

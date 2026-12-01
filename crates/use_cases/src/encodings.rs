@@ -9,7 +9,8 @@ use crate::editor::Editor;
 
 impl Editor {
     /// `set_encoding {"encoding"}`: the active view is saved in `name` from now on; its text
-    /// stays as it is.
+    /// stays as it is (a hexadecimal view keeps its digits, written as text then) and it is
+    /// dirty until saved, as in Sublime.
     pub fn set_encoding(&mut self, name: &str) {
         let Some(encoding) = self.encoding_named(name) else {
             return;

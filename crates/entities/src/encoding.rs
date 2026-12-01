@@ -420,7 +420,13 @@ fn decode_in(bytes: &[u8], encoding: Encoding) -> String {
             text
         }
         Encoding::Legacy(Legacy(index)) => match &LEGACY[index as usize].1 {
-            Codec::Whatwg(whatwg) => whatwg.decode_without_bom_handling(bytes).0.into_owned(),
+            // A byte the encoding gives no character (0xA1 in ISO 8859-6) is read as U+0000,
+            // as Sublime 4215 does, so a save writes it as a null byte and keeps the encoding
+            // (U+FFFD would make the save fall back to UTF-8).
+            Codec::Whatwg(whatwg) => whatwg
+                .decode_without_bom_handling(bytes)
+                .0
+                .replace(char::REPLACEMENT_CHARACTER, "\0"),
             Codec::Table(table) => bytes
                 .iter()
                 .map(|&b| {
@@ -437,20 +443,17 @@ fn decode_in(bytes: &[u8], encoding: Encoding) -> String {
     }
 }
 
-/// Sixteen bytes a line, as groups of two bytes in lowercase hexadecimal digits.
+/// Sixteen bytes a line, as groups of two bytes in lowercase hexadecimal digits, as Sublime
+/// 4215 lays them out: each whole group is followed by a space, or by a line break after the
+/// eighth of its line; an odd last byte stands alone with nothing after it.
 fn hexadecimal(bytes: &[u8]) -> String {
     let mut text = String::with_capacity(bytes.len() * 5 / 2 + 1);
-    for (line, chunk) in bytes.chunks(16).enumerate() {
-        if line > 0 {
-            text.push('\n');
+    for (group, pair) in bytes.chunks(2).enumerate() {
+        for byte in pair {
+            text.push_str(&format!("{byte:02x}"));
         }
-        for (group, pair) in chunk.chunks(2).enumerate() {
-            if group > 0 {
-                text.push(' ');
-            }
-            for byte in pair {
-                text.push_str(&format!("{byte:02x}"));
-            }
+        if pair.len() == 2 {
+            text.push(if group % 8 == 7 { '\n' } else { ' ' });
         }
     }
     text

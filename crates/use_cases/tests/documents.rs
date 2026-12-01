@@ -85,7 +85,7 @@ fn binary_files_open_as_hexadecimal() {
     let world = World::new().with_file("/p/app.exe", vec![b'M', b'Z', 0, 0]);
     let mut editor = world.editor();
     assert!(editor.open_file(Path::new("/p/app.exe")));
-    assert_eq!(active_text(&editor), "4d5a 0000");
+    assert_eq!(active_text(&editor), "4d5a 0000 ");
     let doc = editor.active_document().unwrap();
     assert_eq!(doc.encoding, Encoding::Hexadecimal);
 }
