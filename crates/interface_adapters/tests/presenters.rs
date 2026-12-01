@@ -189,15 +189,31 @@ fn folder_contents_are_cached_until_refreshed() {
 
 #[test]
 fn the_status_bar_shows_the_caret_and_document_details() {
-    let world = World::new();
+    let world = World::new()
+        .with_preferences(json!({ "show_encoding": true, "show_line_endings": true }));
     let editor = editor_with_text(&world, "ab\ncdef", Selection::caret(5));
     let status = status_bar::present(&editor);
     assert_eq!(status.position, "Line 2, Column 3");
-    assert_eq!(status.indentation, "Tab Size: 4");
-    assert_eq!(status.line_ending, "Unix");
-    assert_eq!(status.encoding, "UTF-8");
-    assert_eq!(status.syntax, "Plain Text");
+    assert_eq!(status.indentation.as_deref(), Some("Tab Size: 4"));
+    assert_eq!(status.line_ending.as_deref(), Some("Unix"));
+    assert_eq!(status.encoding.as_deref(), Some("UTF-8"));
+    assert_eq!(status.syntax.as_deref(), Some("Plain Text"));
     assert_eq!(status.message, None);
+}
+
+#[test]
+fn the_status_bar_shows_what_its_show_settings_say_with_sublime_s_defaults() {
+    let world = World::new();
+    let editor = editor_with_text(&world, "ab", Selection::caret(0));
+    let status = status_bar::present(&editor);
+    assert!(status.indentation.is_some() && status.syntax.is_some());
+    assert_eq!((status.line_ending, status.encoding), (None, None));
+
+    let world = World::new()
+        .with_preferences(json!({ "show_indentation": false, "show_syntax": false }));
+    let editor = editor_with_text(&world, "ab", Selection::caret(0));
+    let status = status_bar::present(&editor);
+    assert_eq!((status.indentation, status.syntax), (None, None));
 }
 
 #[test]
@@ -222,7 +238,7 @@ fn the_status_bar_shows_spaces_and_messages() {
     let mut editor = world.editor();
     editor.notify("Saved");
     let status = status_bar::present(&editor);
-    assert_eq!(status.indentation, "Spaces: 2");
+    assert_eq!(status.indentation.as_deref(), Some("Spaces: 2"));
     assert_eq!(status.message.as_deref(), Some("Saved"));
 }
 
@@ -232,7 +248,7 @@ fn the_status_bar_is_empty_without_documents() {
     let mut editor = world.editor();
     editor.close_all_documents();
     let status = status_bar::present(&editor);
-    assert!(status.position.is_empty() && status.syntax.is_empty());
+    assert!(status.position.is_empty() && status.syntax.is_none());
 }
 
 #[test]
@@ -241,7 +257,7 @@ fn the_status_bar_has_no_caret_or_file_details_for_an_html_sheet() {
     let mut editor = world.editor();
     editor.new_html_sheet("Sheet", "<p>hi</p>", None);
     let status = status_bar::present(&editor);
-    assert!(status.position.is_empty() && status.syntax.is_empty() && status.encoding.is_empty());
+    assert!(status.position.is_empty() && status.syntax.is_none() && status.encoding.is_none());
 }
 
 // ----- menu ----------------------------------------------------------------------------------------

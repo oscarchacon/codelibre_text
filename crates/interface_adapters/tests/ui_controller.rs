@@ -347,37 +347,75 @@ fn find_panel_buttons_queue_sublime_commands() {
 // ----- status bar ----------------------------------------------------------------------------------
 
 #[test]
-fn status_bar_clicks() {
+fn the_syntax_click_opens_the_palette_on_set_syntax() {
     let world = World::new();
     let mut editor = world.editor();
     let mut view = ViewState::default();
     handle(&mut editor, &mut view, UiEvent::SyntaxClicked);
-    handle(&mut editor, &mut view, UiEvent::IndentationClicked);
-    handle(&mut editor, &mut view, UiEvent::LineEndingClicked);
     assert_eq!(
         queued(&mut view),
-        vec![
-            Command::with_args(
-                "show_overlay",
-                json!({ "overlay": "command_palette", "text": "Set Syntax: " })
-            ),
-            Command::with_args(
-                "toggle_setting",
-                json!({ "setting": "translate_tabs_to_spaces" })
-            ),
-            Command::with_args("set_line_ending", json!({ "type": "windows" })),
-        ]
+        vec![Command::with_args(
+            "show_overlay",
+            json!({ "overlay": "command_palette", "text": "Set Syntax: " })
+        )]
     );
 }
 
 #[test]
-fn the_line_ending_click_toggles_back_to_unix() {
-    let world = World::new();
+fn the_status_bar_s_menus_check_the_active_view_s_line_endings_and_indentation() {
+    use entities::menu::{ContextMenuTarget, ContextMenus, MenuItem, StatusBarMenu};
+    use interface_adapters::presenters::menu::present_context_menu;
+    let item = |command: &str, args| MenuItem {
+        caption: command.into(),
+        id: None,
+        command: Some(Command::with_args(command, args)),
+        checkbox: true,
+        children: vec![],
+    };
+    let world = World::new()
+        .with_file("/p/a.yaml", "a:\r\n  b: 1\r\n")
+        .with_context_menus(ContextMenus {
+            line_endings: vec![
+                item("set_line_ending", json!({ "type": "windows" })),
+                item("set_line_ending", json!({ "type": "unix" })),
+                item("set_line_ending", json!({ "type": "cr" })),
+            ],
+            indentation: vec![
+                item(
+                    "toggle_setting",
+                    json!({ "setting": "translate_tabs_to_spaces" }),
+                ),
+                item("set_setting", json!({ "setting": "tab_size", "value": 2 })),
+                item("set_setting", json!({ "setting": "tab_size", "value": 4 })),
+            ],
+            ..ContextMenus::default()
+        });
     let mut editor = world.editor();
-    editor.set_line_ending(entities::document::LineEnding::Windows);
+    open(&mut editor, "/p/a.yaml");
     let mut view = ViewState::default();
-    handle(&mut editor, &mut view, UiEvent::LineEndingClicked);
-    assert_eq!(queued(&mut view)[0].str_arg("type"), "unix");
+    let checked = |editor: &Editor, view: &ViewState| -> Vec<Option<bool>> {
+        let menu = present_context_menu(editor, view).unwrap();
+        menu.entries.iter().map(|e| e.checked).collect()
+    };
+
+    let line_endings = ContextMenuTarget::StatusBar(StatusBarMenu::LineEndings);
+    handle(&mut editor, &mut view, UiEvent::ContextMenu(Some(line_endings)));
+    assert_eq!(
+        checked(&editor, &view),
+        [Some(true), Some(false), Some(false)]
+    );
+    // Its entries run as the main menu's.
+    let cr = Command::with_args("set_line_ending", json!({ "type": "cr" }));
+    handle(&mut editor, &mut view, UiEvent::RunCommand(cr.clone()));
+    assert_eq!(queued(&mut view), vec![cr]);
+
+    // The indentation guessed for this view (two spaces), not the preferences' (tabs, 4).
+    let indentation = ContextMenuTarget::StatusBar(StatusBarMenu::Indentation);
+    handle(&mut editor, &mut view, UiEvent::ContextMenu(Some(indentation)));
+    assert_eq!(
+        checked(&editor, &view),
+        [Some(true), Some(true), Some(false)]
+    );
 }
 
 // ----- the text area -------------------------------------------------------------------------------

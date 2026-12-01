@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use entities::document::DocumentId;
+use entities::encoding::Detection;
 use entities::find::FindOptions;
 use entities::find_in_files::{FileHits, PathFilter};
 use entities::keymap::Keymap;
@@ -593,6 +594,8 @@ pub struct FileSearchRequest {
     pub max_file_size: u64,
     /// The text of open files, searched instead of what is on disk.
     pub open_texts: Vec<(PathBuf, String)>,
+    /// How files are read (`fallback_encoding`): as opening them would.
+    pub detection: Detection,
 }
 
 #[derive(Debug, Clone, PartialEq)]

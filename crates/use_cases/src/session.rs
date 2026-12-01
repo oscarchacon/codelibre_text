@@ -1,11 +1,13 @@
 //! Use cases: hot exit (restore folders and unsaved buffers on the next start) and quitting.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use entities::document::{is_image_path, Document, RegionSet};
+use entities::document::{is_image_path, Document, DocumentId, RegionSet};
 use entities::encoding::{Decoding, Encoding};
 use entities::layout::Layout;
 use entities::selection::Selection;
+use serde_json::{Map, Value};
 
 use crate::editor::{Editor, PendingClose};
 
@@ -45,6 +47,9 @@ pub struct SessionDocument {
     /// The encoding it is read and saved in, as Sublime's session keeps it: one chosen with
     /// File > Reopen with Encoding is read in again.
     pub encoding: Encoding,
+    /// The view's own settings (`view.settings()`: a Tab Width or Word Wrap chosen for it, the
+    /// indentation guessed, a plugin's), as Sublime's session keeps them.
+    pub settings: Map<String, Value>,
 }
 
 impl Editor {
@@ -71,7 +76,9 @@ impl Editor {
         let current = self.current_window();
         let first = self.window_ids()[0];
         self.switch_to_window(first);
+        let view_settings = &self.state.plugins.view_settings;
         let mut session = window_session(
+            view_settings,
             &self.state.documents,
             self.state.active,
             &self.state.layout,
@@ -85,7 +92,15 @@ impl Editor {
         session.windows = self
             .other_windows()
             .map(|(_, docs, active, layout, group, folders, project)| {
-                window_session(docs, active, layout, group, folders, project)
+                window_session(
+                    &self.state.plugins.view_settings,
+                    docs,
+                    active,
+                    layout,
+                    group,
+                    folders,
+                    project,
+                )
             })
             .collect();
         self.switch_to_window(current);
@@ -138,8 +153,12 @@ impl Editor {
             self.set_layout(layout);
         }
         let mut loaded = Vec::new();
+        let mut own_settings = Vec::new();
         for saved in session.documents {
             let id = self.next_document_id();
+            if !saved.settings.is_empty() {
+                own_settings.push((id, saved.settings));
+            }
             let mut doc = match &saved.path {
                 Some(path) if is_image_path(path) && self.gateways.file_system.exists(path) => {
                     let modified = self.gateways.file_system.modified(path);
@@ -160,7 +179,7 @@ impl Editor {
                 path => {
                     let mut doc = Document::new_untitled(id, self.default_line_ending());
                     doc.path = path.clone();
-                    doc.encoding = saved.encoding;
+                    doc.restore_encoding(saved.encoding);
                     doc
                 }
             };
@@ -183,8 +202,22 @@ impl Editor {
         } else {
             self.focus_group(session.active_group);
         }
-        for id in loaded {
+        // The indentation is guessed again, then the view's own settings come back over it (a
+        // Tab Width chosen by hand wins), before listeners hear of the file.
+        for &id in &loaded {
             self.detect_indentation_on_load(id);
+        }
+        for (id, settings) in own_settings {
+            if self.any_document(id).is_some() {
+                self.state
+                    .plugins
+                    .view_settings
+                    .entry(id)
+                    .or_default()
+                    .extend(settings);
+            }
+        }
+        for id in loaded {
             self.plugin_event("on_load", id);
         }
     }
@@ -192,6 +225,7 @@ impl Editor {
 
 /// One window as the session keeps it: its files (not the scratch views), folders and groups.
 fn window_session(
+    view_settings: &HashMap<DocumentId, Map<String, Value>>,
     documents: &[Document],
     active: usize,
     layout: &Layout,
@@ -214,6 +248,7 @@ fn window_session(
                 regions: d.persistent_regions(),
                 folds: d.folds().to_vec(),
                 encoding: d.encoding,
+                settings: view_settings.get(&d.id).cloned().unwrap_or_default(),
             })
             .collect(),
         active,

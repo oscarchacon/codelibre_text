@@ -41,12 +41,48 @@ fn nothing_is_guessed_with_detect_indentation_off() {
         .bool("translate_tabs_to_spaces", false));
     assert_eq!(editor.view_settings().usize("tab_size", 0), 4);
 
-    // The command guesses all the same.
-    editor.detect_indentation();
+    // The command guesses all the same, and says what it set as Sublime does.
+    editor.detect_indentation(true);
     assert!(editor
         .view_settings()
         .bool("translate_tabs_to_spaces", false));
     assert_eq!(editor.view_settings().usize("tab_size", 0), 2);
+    assert_eq!(
+        status(&editor),
+        "Detect Indentation: Setting indentation to 2 spaces"
+    );
+}
+
+fn status(editor: &use_cases::Editor) -> String {
+    editor
+        .state()
+        .status
+        .as_ref()
+        .map(|s| s.text.clone())
+        .unwrap_or_default()
+}
+
+#[test]
+fn the_command_says_tabs_and_only_when_asked() {
+    let world = World::new().with_file("/p/b.c", "int a() {\n\treturn 1;\n}\n");
+    let mut editor = world.editor();
+    open(&mut editor, "/p/b.c");
+
+    editor.detect_indentation(false);
+    assert_eq!(status(&editor), "");
+    editor.detect_indentation(true);
+    assert_eq!(
+        status(&editor),
+        "Detect Indentation: Setting indentation to tabs"
+    );
+}
+
+#[test]
+fn opening_a_file_shows_no_message() {
+    let world = World::new().with_file("/p/a.yaml", "a:\n  b: 1\n");
+    let mut editor = world.editor();
+    open(&mut editor, "/p/a.yaml");
+    assert_eq!(status(&editor), "");
 }
 
 #[test]

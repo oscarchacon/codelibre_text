@@ -71,10 +71,13 @@ pub struct StatusBarViewModel {
     /// What plugins show for the active view (`view.set_status`), in key order.
     pub plugin_statuses: Vec<String>,
     pub message: Option<String>,
-    pub indentation: String,
-    pub line_ending: String,
-    pub encoding: String,
-    pub syntax: String,
+    /// The file's details on the right, each `None` when it is hidden (`show_indentation`,
+    /// `show_line_endings`, `show_encoding`, `show_syntax`) or there is no text view. A click on
+    /// the first three opens their menu, on the syntax the palette.
+    pub indentation: Option<String>,
+    pub line_ending: Option<String>,
+    pub encoding: Option<String>,
+    pub syntax: Option<String>,
 }
 
 #[derive(Clone, PartialEq)]

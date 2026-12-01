@@ -31,7 +31,8 @@ pub fn present_context_menu(editor: &Editor, view: &ViewState) -> Option<Context
     let entries = entries(
         &editor.context_menu_items(&target),
         editor,
-        &editor.global_settings(),
+        // The active view's: Tab Width, Indent Using Spaces and Word Wrap are about it.
+        &editor.view_settings(),
     );
     Some(ContextMenuViewModel { target, entries })
 }

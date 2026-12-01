@@ -25,6 +25,7 @@ fn request(roots: Vec<PathBuf>, query: &str) -> FileSearchRequest {
         context_lines: 0,
         max_file_size: 0,
         open_texts: Vec::new(),
+        detection: Default::default(),
     }
 }
 

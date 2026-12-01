@@ -607,6 +607,11 @@ fn view_properties() {
         "an unknown encoding changes nothing"
     );
     assert_eq!(
+        call(&world, &mut editor, "view_is_dirty", json!([v])),
+        Ok(json!(true)),
+        "a file whose encoding changed is dirty, as in Sublime"
+    );
+    assert_eq!(
         call(&world, &mut editor, "view_line_endings", json!([v])),
         Ok(json!("Unix"))
     );

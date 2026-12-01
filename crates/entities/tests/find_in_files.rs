@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+use entities::encoding::{Detection, Encoding};
 use entities::find::FindOptions;
 use entities::find_in_files::{
     add_where_entry, format_file, is_binary, parse_where, search_bytes, search_text, shorten_line,
@@ -193,10 +194,43 @@ fn long_lines_are_shortened_as_sublime_does() {
 
 #[test]
 fn files_with_a_nul_byte_are_binary() {
+    let detect = Detection::default();
     assert!(is_binary(b"x\xe9\x00bin foo\n"));
-    assert!(search_bytes(&pattern("foo"), b"x\x00foo", 2).is_none());
-    let (lines, _) = search_bytes(&pattern("foo"), b"a\r\nfoo\r\n", 0).unwrap();
+    assert!(search_bytes(&pattern("foo"), b"x\x00foo", 2, detect).is_none());
+    let (lines, _) = search_bytes(&pattern("foo"), b"a\r\nfoo\r\n", 0, detect).unwrap();
     assert_eq!(lines[0].text, "foo", "CRLF reads as LF");
+}
+
+#[test]
+fn files_are_read_in_their_encoding_as_opening_them_does() {
+    let detect = Detection::default();
+    // Western (Windows 1252), the default `fallback_encoding`: "año" with ñ as 0xF1.
+    let (lines, matches) = search_bytes(&pattern("año"), b"x\na\xf1o\n", 0, detect).unwrap();
+    assert_eq!((lines[0].text.as_str(), matches), ("año", 1));
+    // Another `fallback_encoding`: Cyrillic (Windows 1251), "да" as 0xE4 0xE0.
+    let cyrillic = Detection {
+        fallback: Encoding::from_name("Cyrillic (Windows 1251)").unwrap(),
+        ..detect
+    };
+    let (lines, _) = search_bytes(&pattern("да"), b"\xe4\xe0\n", 0, cyrillic).unwrap();
+    assert_eq!(lines[0].text, "да");
+    // UTF-16 LE with its byte order mark, and without one: not binary for its zero bytes.
+    let utf16: Vec<u8> = [0xFF, 0xFE]
+        .into_iter()
+        .chain("a\nfoo\n".encode_utf16().flat_map(u16::to_le_bytes))
+        .collect();
+    let (lines, _) = search_bytes(&pattern("foo"), &utf16, 0, detect).unwrap();
+    assert_eq!(lines[0].text, "foo");
+    let (lines, _) = search_bytes(&pattern("foo"), &utf16[2..], 0, detect).unwrap();
+    assert_eq!(lines[0].text, "foo");
+}
+
+#[test]
+fn classic_mac_files_are_searched_line_by_line() {
+    let (lines, _) =
+        search_bytes(&pattern("foo"), b"a\rfoo\rb\r", 0, Detection::default()).unwrap();
+    assert_eq!(lines.len(), 1);
+    assert_eq!(lines[0].text, "foo");
 }
 
 #[test]

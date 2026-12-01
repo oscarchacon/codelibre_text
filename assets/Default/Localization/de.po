@@ -953,14 +953,6 @@ msgstr "Ordner aus dem Projekt entfernen"
 msgid "Set syntax"
 msgstr "Syntax festlegen"
 
-#: crates/frameworks/src/views/status_bar.rs
-msgid "Toggle line endings"
-msgstr "Zeilenenden umschalten"
-
-#: crates/frameworks/src/views/status_bar.rs
-msgid "Toggle translate tabs to spaces"
-msgstr "Tabulatoren als Leerzeichen umschalten"
-
 #: crates/use_cases/src/plugin_api.rs
 msgid "OK"
 msgstr "OK"
@@ -1829,6 +1821,30 @@ msgstr "In der Seitenleiste zeigen"
 #: assets/Default/Image Context.sublime-menu
 msgid "Reopen File as Text"
 msgstr "Datei als Text erneut öffnen"
+
+#: assets/Default/Encoding.sublime-menu
+msgid "Set Encoding"
+msgstr "Kodierung festlegen"
+
+#: assets/Default/Line Endings.sublime-menu
+msgid "Windows Line Endings (CRLF)"
+msgstr "Windows-Zeilenenden (CRLF)"
+
+#: assets/Default/Line Endings.sublime-menu
+msgid "Unix Line Endings (LF)"
+msgstr "Unix-Zeilenenden (LF)"
+
+#: assets/Default/Line Endings.sublime-menu
+msgid "Mac OS 9 Line Endings (CR)"
+msgstr "Mac OS 9-Zeilenenden (CR)"
+
+#: crates/use_cases/src/indentation.rs
+msgid "Detect Indentation: Setting indentation to {size} spaces"
+msgstr "Einrückung erkennen: Einrückung wird auf {size} Leerzeichen gesetzt"
+
+#: crates/use_cases/src/indentation.rs
+msgid "Detect Indentation: Setting indentation to tabs"
+msgstr "Einrückung erkennen: Einrückung wird auf Tabulatoren gesetzt"
 
 #: assets/Default/Main.sublime-menu
 msgid "Tab Selection"

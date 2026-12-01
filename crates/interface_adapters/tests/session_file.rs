@@ -32,6 +32,10 @@ fn sample() -> Session {
                 }],
                 folds: vec![(4, 9)],
                 encoding: Encoding::Utf16LeWithBom,
+                settings: serde_json::json!({ "tab_size": 2, "translate_tabs_to_spaces": true })
+                    .as_object()
+                    .unwrap()
+                    .clone(),
             },
             SessionDocument {
                 path: None,
@@ -42,6 +46,7 @@ fn sample() -> Session {
                 regions: Vec::new(),
                 folds: Vec::new(),
                 encoding: Encoding::Undefined,
+                settings: Default::default(),
             },
         ],
         active: 1,
@@ -60,6 +65,7 @@ fn sample() -> Session {
                 regions: Vec::new(),
                 folds: Vec::new(),
                 encoding: Encoding::Undefined,
+                settings: Default::default(),
             }],
             ..Session::default()
         }],
