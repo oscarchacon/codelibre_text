@@ -7,7 +7,17 @@
 # - running the workflow by hand (Actions > CI > Run workflow) with "macos" checked;
 # - the release workflow calls it with macos: true, so no installer is built from code whose tests
 #   fail on any platform.
+# Tests and clippy run as two parallel jobs, so the wall time is the slower of the two. Both keep
+# two layers of compilation cache: sccache (per object file, in the Actions cache: a rebuild after
+# a changed dependency, toolchain or an evicted rust-cache is still almost free) and
+# Swatinem/rust-cache (the cargo registry and the target directory, keyed by Cargo.lock, which is
+# why the lock file is committed). CI compiles with line-tables-only debug info (env below): the
+# 88 test binaries link much faster and backtraces keep file:line.
 name: CI
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 on:
   push:
@@ -73,14 +83,21 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       CARGO_TERM_COLOR: always
+      RUSTC_WRAPPER: sccache
+      SCCACHE_GHA_ENABLED: true
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
     steps:
       - uses: actions/checkout@v4
       - name: Install the system libraries
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install --yes pkg-config libwayland-dev libxkbcommon-dev
+        run: sudo apt-get update && sudo apt-get install --yes pkg-config libwayland-dev libxkbcommon-dev lld
+      - name: Link with lld (Windows already links with rust-lld)
+        if: runner.os == 'Linux'
+        run: echo 'RUSTFLAGS=-C link-arg=-fuse-ld=lld' >> "$GITHUB_ENV"
       - name: Install Rust
         shell: bash
         run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+      - uses: mozilla-actions/sccache-action@v0.0.11
       - uses: Swatinem/rust-cache@v2
       # The plugin host tests (crates/frameworks/tests/python_plugin_host.rs) run on the Python the
       # installers bring, found in target/debug/python as next to an installed editor.
@@ -92,6 +109,29 @@ jobs:
         run: cargo build --workspace --all-targets
       - name: Tests
         run: cargo test --workspace
+
+  # Clippy in its own job, at the same time as the tests. It only type-checks (no final link), so
+  # it needs neither the system libraries nor the downloaded Python.
+  clippy:
+    needs: plan
+    name: clippy (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.plan.outputs.os) }}
+    runs-on: ${{ matrix.os }}
+    env:
+      CARGO_TERM_COLOR: always
+      RUSTC_WRAPPER: sccache
+      SCCACHE_GHA_ENABLED: true
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        shell: bash
+        run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+      - uses: mozilla-actions/sccache-action@v0.0.11
+      - uses: Swatinem/rust-cache@v2
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 

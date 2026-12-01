@@ -31,8 +31,9 @@ Keep Clean Architecture names: Entities, Use Cases, Controllers, Presenters, Vie
   needs a GPU or lavapipe) drives the whole window off screen (keys, clicks, a test plugin) and saves pictures to
   `target/tmp/gui-checks` to look at: extend its script when a change is visual. Its tests take turns (a lock in
   `start`, as each points the process's `CODELIBRE_TEXT_DATA` at its own profile), so no `--test-threads=1` is needed.
-- CI (`.github/workflows/ci.yml`) builds and runs both on Linux and Windows (clippy with `-D warnings`) for pushes to `main` / `develop`
-  and pull requests into them or a `release/**` branch (SonarQube is a TODO job there). macOS joins them when the commit has a tag `macos-test*` (pushed
+- CI (`.github/workflows/ci.yml`) builds and runs both on Linux and Windows (clippy with `-D warnings`, in its own job in parallel with the tests) for pushes to `main` / `develop`
+  and pull requests into them or a `release/**` branch (SonarQube is a TODO job there). CI compiles through sccache with
+  line-tables-only debug info, and Linux links with lld. macOS joins them when the commit has a tag `macos-test*` (pushed
   with it: `git push --atomic -f origin develop macos-test`; the tag starts no run of its own), a manual run with
   `macos` checked, and before every release build.
 - A tag `open-release/<version>` (`open-release.yml`) creates `release/<version>` from `main` and opens the pull request
@@ -51,7 +52,7 @@ Keep Clean Architecture names: Entities, Use Cases, Controllers, Presenters, Vie
   `use_cases/tests/documents.rs` sleeps 1.6 s (external-change check interval).
   `frameworks/tests/python_plugin_host.rs` runs a real Python 3 (skipped with a message when none is found): the 3.13 the
   installers bring once `sh packaging/python/fetch_python.sh target/debug/python` put it there (CI does), else the installed one.
-- `Cargo.lock` is gitignored. Dependencies build at `opt-level = 2` in dev (syntect is slow unoptimized).
+- `Cargo.lock` is committed (this is an application: reproducible builds, and CI's `rust-cache` keys on it). Dependencies build at `opt-level = 2` in dev (syntect is slow unoptimized).
 - Only positional `files` and `--fullscreen` are used from `crates/frameworks/src/cli.rs`.
 
 ## Adding things
