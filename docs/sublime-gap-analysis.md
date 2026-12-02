@@ -12,7 +12,7 @@ against the controllers) or a command class in `assets/python`; a setting, when 
 (by hand: `theme` and `margin` match other things and are not read; `auto_match_enabled` is read by the keymaps'
 contexts). The first count, on 2026-10-26 by a looser method, was 88 / 287 commands and 17 / 200 settings.
 
-Totals: **181 / 285** commands handled, **62 / 200** settings read (on 2026-12-02; on 2026-11-30, before the encodings: 178 and 50).
+Totals: **181 / 285** commands handled, **74 / 200** settings read (on 2026-12-02; on 2026-11-30, before the encodings: 178 and 50).
 
 "Native" = built into `sublime_text.exe` (`docs/sublime-native-commands.md`); "Python" = a command of Sublime's
 `Default` package, to port as a Rust use case (Sublime's `Default` is not loaded as a plugin).
@@ -29,7 +29,10 @@ Find in Files (results in a tab, side by side), snippet fields, `paste_from_hist
 files and folders, `toggle_minimap`, `toggle_menu`, `open_url`, build systems, completions, plugins and Package Control,
 and the encodings (`set_encoding`, `reopen` and `save` with an encoding, `detect_indentation`, the status bar's menus);
 since 2026-12-02 the status bar's selection description and the window title (`show_line_column`,
-`selection_description_column_type`, `show_full_path`, `show_rel_path`).
+`selection_description_column_type`, `show_full_path`, `show_rel_path`). Then roadmap 4 phase 2 (painting): `draw_white_space`,
+`draw_unicode_white_space`, `control_character_style`, `draw_indent_guides`, `indent_guide_options`, `ruler_style`,
+`ruler_width`, `relative_line_numbers`, `highlight_line_number`, `highlight_gutter`, `fold_style`,
+`inactive_sheet_dimming`.
 
 ## Commands, grouped by feature
 
@@ -59,12 +62,10 @@ since 2026-12-02 the status bar's selection description and the window title (`s
   `detect_indentation`): `reload_file_on_change`, `reload_file_in_background`, `always_prompt_for_file_reload`,
   `save_on_focus_lost`, `image_file_patterns` (roadmap 5); `close_windows_when_empty`, `open_files_in_new_window`,
   `create_window_at_startup` (roadmap 6, with several windows).
-- Display (roadmap 4): `font_face`, `font_options`, `theme_font_options`, `draw_white_space`, `draw_unicode_white_space`,
-  `draw_unicode_bidi`, `control_character_style`, `draw_indent_guides`, `indent_guide_options`, `match_brackets` (and
-  `_angle`, `_braces`, `_content`, `_square`), `match_selection`, `match_tags`, `caret_style`, `block_caret`,
-  `caret_extra_*`, `line_padding_top/bottom`, `wrap_width`, `wrap_width_style`, `indent_subsequent_lines`,
-  `relative_line_numbers`, `highlight_line_number`, `highlight_gutter`, `ruler_style`, `ruler_width`, `margin`,
-  `draw_centered`, `fold_style`, `inactive_sheet_dimming`, `scroll_context_lines`, `scroll_speed`,
+- Display (roadmap 4; phase 2, the painting, done 2026-12-02): `font_face`, `font_options`, `theme_font_options`,
+  `draw_unicode_bidi`, `match_brackets` (and `_angle`, `_braces`, `_content`, `_square`), `match_selection`,
+  `match_tags`, `caret_style`, `block_caret`, `caret_extra_*`, `line_padding_top/bottom`, `wrap_width`,
+  `wrap_width_style`, `indent_subsequent_lines`, `margin`, `draw_centered`, `scroll_context_lines`, `scroll_speed`,
   `minimap_horizontal_scrolling`, `hide_pointer_while_typing`.
 - Status bar and title (roadmap 4): none left (`show_encoding`, `show_line_endings`, `show_syntax` and
   `show_indentation` done 2026-12-01; `show_line_column`, `selection_description_column_type`, `show_full_path` and

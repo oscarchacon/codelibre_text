@@ -7,12 +7,13 @@ use entities::find::FindOptions;
 use entities::keymap::{Binding, KeyCombo};
 use entities::menu::MenuItem;
 use entities::selection::Selection;
+use entities::white_space::{ControlStyle, UnicodeWhiteSpace};
 use interface_adapters::presenters::{
     dialogs, editor as editor_presenter, find_panel, menu, output_panel, quick_panel, side_bar,
     status_bar, tabs, window,
 };
 use interface_adapters::view_models::{
-    DialogViewModel, FoldButtonViewModel, MinimapViewModel, TreeRowKind,
+    DialogViewModel, FoldButtonViewModel, MinimapViewModel, RulerStyle, RulerViewModel, TreeRowKind,
 };
 use interface_adapters::view_state::{QuickPanel, ViewState};
 use serde_json::json;
@@ -984,8 +985,81 @@ fn the_editor_view_model_reflects_the_document_and_its_settings() {
     assert_eq!(model.font_size, 11.0);
     assert_eq!(model.tab_size, 2);
     assert!(model.word_wrap && model.line_numbers && model.highlight_line && model.auto_indent);
-    assert_eq!(model.rulers, vec![79]);
+    assert_eq!(
+        model.rulers,
+        vec![RulerViewModel {
+            column: 79,
+            style: RulerStyle::Dotted,
+            width: 1.0
+        }]
+    );
     assert!(!model.read_only);
+}
+
+/// What Sublime 4215 drew for these settings (screenshots of a portable copy, 2026-12-02).
+#[test]
+fn rulers_take_their_style_and_width_or_the_settings() {
+    let world = World::new().with_preferences(json!({
+        "rulers": [[10, "solid", 2], 20, [30, "stippled"], "junk"],
+        "ruler_style": "solid",
+        "ruler_width": 3,
+    }));
+    let mut editor = editor_with_text(&world, "x", Selection::caret(0));
+    let model = editor_presenter::present(&mut editor, &mut ViewState::default()).unwrap();
+    let ruler = |column, style, width| RulerViewModel {
+        column,
+        style,
+        width,
+    };
+    assert_eq!(
+        model.rulers,
+        vec![
+            ruler(10, RulerStyle::Solid, 2.0),
+            ruler(20, RulerStyle::Solid, 3.0),
+            ruler(30, RulerStyle::Stippled, 3.0),
+        ]
+    );
+}
+
+#[test]
+fn the_view_gets_the_white_space_guides_and_gutter_settings() {
+    let world = World::new();
+    let text = "a:\n\tb  c\n\td";
+    let mut editor = editor_with_text(&world, text, Selection::caret(5));
+    let model = editor_presenter::present(&mut editor, &mut ViewState::default()).unwrap();
+    // Sublime's defaults: white space under the selection only, normal guides, the caret's line
+    // highlighted in the gutter.
+    assert!(model.white_space.is_empty());
+    let guides: Vec<(usize, usize)> = model.indent_guides.iter().map(|g| (g.line, g.column)).collect();
+    assert_eq!(guides, vec![(1, 0), (2, 0)]);
+    assert_eq!(model.caret_lines, vec![1]);
+    assert!(model.highlight_gutter && model.highlight_line_number && !model.relative_line_numbers);
+    assert!(!model.solid_guides && !model.dimmed);
+    assert_eq!(
+        model.control_characters,
+        (ControlStyle::Hex, UnicodeWhiteSpace::Punctuation)
+    );
+
+    let world = World::new().with_preferences(json!({
+        "draw_white_space": "all",
+        "draw_indent_guides": false,
+        "relative_line_numbers": true,
+        "highlight_gutter": false,
+        "control_character_style": "names",
+        "draw_unicode_white_space": "all",
+        "fold_style": "scope_only",
+    }));
+    let mut editor = editor_with_text(&world, text, Selection::caret(5));
+    let model = editor_presenter::present(&mut editor, &mut ViewState::default()).unwrap();
+    assert_eq!(model.white_space, vec![3, 5, 6, 9]);
+    assert!(model.indent_guides.is_empty());
+    assert!(model.relative_line_numbers && !model.highlight_gutter);
+    assert_eq!(
+        model.control_characters,
+        (ControlStyle::Names, UnicodeWhiteSpace::All)
+    );
+    // No folding by indentation, the only folding there is.
+    assert_eq!(model.fold_buttons, None);
 }
 
 #[test]

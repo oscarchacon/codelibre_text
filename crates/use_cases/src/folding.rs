@@ -13,6 +13,7 @@ impl Editor {
     /// `fold`: each selection, or with an empty one the indented block at the caret.
     pub fn fold_selections(&mut self) {
         let tab_size = self.view_settings().usize("tab_size", 4).max(1);
+        let by_indentation = self.folds_by_indentation();
         let Some(doc) = self.active_document() else {
             return;
         };
@@ -21,7 +22,9 @@ impl Editor {
             .iter()
             .filter_map(|s| {
                 if s.is_empty() {
-                    fold_region_at(&doc.text, s.head, tab_size)
+                    by_indentation
+                        .then(|| fold_region_at(&doc.text, s.head, tab_size))
+                        .flatten()
                 } else {
                     Some((s.start(), s.end()))
                 }
@@ -36,6 +39,7 @@ impl Editor {
     /// or, with none, the block it heads folds.
     pub fn toggle_fold_at_line(&mut self, id: DocumentId, line: usize) {
         let tab_size = self.view_settings().usize("tab_size", 4).max(1);
+        let by_indentation = self.folds_by_indentation();
         let Some(doc) = self.any_document_mut(id) else {
             return;
         };
@@ -50,7 +54,10 @@ impl Editor {
             .collect();
         if !starting.is_empty() {
             doc.unfold(&starting);
-        } else if let Some(fold) = fold_region_at(&doc.text, start, tab_size) {
+        } else if let Some(fold) = by_indentation
+            .then(|| fold_region_at(&doc.text, start, tab_size))
+            .flatten()
+        {
             fold_moving_carets(doc, &[fold]);
         }
     }
@@ -84,6 +91,9 @@ impl Editor {
     /// `fold_by_level {"level"}`: every block at that indentation level (1 = the outermost).
     pub fn fold_by_level(&mut self, level: usize) {
         let tab_size = self.view_settings().usize("tab_size", 4).max(1);
+        if !self.folds_by_indentation() {
+            return;
+        }
         let Some(doc) = self.active_document_mut() else {
             return;
         };
@@ -177,4 +187,13 @@ fn line_chars(text: &str, line: usize) -> Option<(usize, usize)> {
         start = end + 1;
     }
     None
+}
+
+impl Editor {
+    /// Whether folding goes by indentation, the only folding there is: not with `fold_style`
+    /// `scope_only` (Sublime's syntax-based folding only, which Sublime 4215 did not do for
+    /// Python in `fold_by_level`; "auto" and "force_indentation" fold by indentation).
+    pub fn folds_by_indentation(&self) -> bool {
+        self.view_settings().str("fold_style") != Some("scope_only")
+    }
 }

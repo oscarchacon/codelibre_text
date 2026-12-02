@@ -842,3 +842,65 @@ fn selection_description_as_drawn() {
     checks.key(Modifiers::COMMAND | Modifiers::SHIFT, Key::L);
     checks.shot("s04_selection_regions");
 }
+
+/// The text Sublime 4215 was checked with (its screenshots: `docs/roadmap.md`, point 4 phase 2).
+const DISPLAY_TEXT: &str = "def f(x):\n\tif x:\n\t\treturn 1  \n    else:\n\t\treturn 2\na\tb  c\n\
+    nbsp:[\u{a0}] zwsp:[\u{200b}] bell:[\u{7}] ideo:[\u{3000}] esc:[\u{1b}] del:[\u{7f}]\n\n  \nend\n";
+
+#[test]
+#[ignore = "draws the window with a GPU; run by hand and look at target/tmp/gui-checks"]
+fn display_settings_as_drawn() {
+    let data = tempfile::tempdir().unwrap();
+    let files = tempfile::tempdir().unwrap();
+    write_profile(data.path());
+    let code = files.path().join("ws.py");
+    std::fs::write(&code, DISPLAY_TEXT).unwrap();
+    let other = files.path().join("other.txt");
+    std::fs::write(&other, "other file\n\tindented\n").unwrap();
+    let mut checks = start(data.path(), vec![other, code]);
+    // Sublime's defaults: the guides stippled, the caret's line highlighted in the gutter, white
+    // space only under the selection, control characters and NBSP / ZWSP as <0x…> labels.
+    checks.click(500.0, 104.0);
+    checks.shot("d01_defaults");
+    checks.key(Modifiers::SHIFT, Key::ArrowDown);
+    checks.key(Modifiers::SHIFT, Key::ArrowDown);
+    checks.shot("d02_white_space_under_the_selection");
+    checks.key(Modifiers::NONE, Key::ArrowRight);
+
+    // Two groups: the one without the focus is dimmed (`inactive_sheet_dimming`).
+    let ctrl = if cfg!(target_os = "macos") {
+        Modifiers::MAC_CMD | Modifiers::ALT
+    } else {
+        Modifiers::ALT | Modifiers::SHIFT
+    };
+    checks.key(ctrl, Key::Num2);
+    checks.key(Modifiers::COMMAND | Modifiers::SHIFT, Key::Num2);
+    checks.shot("d03_inactive_group_dimmed");
+}
+
+#[test]
+#[ignore = "draws the window with a GPU; run by hand and look at target/tmp/gui-checks"]
+fn display_settings_changed_as_drawn() {
+    let data = tempfile::tempdir().unwrap();
+    let files = tempfile::tempdir().unwrap();
+    write_profile(data.path());
+    let code = files.path().join("ws.py");
+    std::fs::write(&code, DISPLAY_TEXT).unwrap();
+    std::fs::write(
+        data.path().join("Packages/User/Preferences.sublime-settings"),
+        r#"{
+            "draw_white_space": ["all"],
+            "rulers": [[10, "solid", 2], 20, [30, "stippled"]],
+            "indent_guide_options": ["draw_normal", "draw_active"],
+            "relative_line_numbers": true,
+            "control_character_style": "names",
+            "draw_unicode_white_space": "all",
+            "highlight_line": false,
+        }"#,
+    )
+    .unwrap();
+    let mut checks = start(data.path(), vec![code]);
+    // The caret on `return 1`: the guides around it in the active color, numbers counted from it.
+    checks.click(500.0, 104.0);
+    checks.shot("d04_all_white_space_rulers_active_guides_relative_numbers_names");
+}

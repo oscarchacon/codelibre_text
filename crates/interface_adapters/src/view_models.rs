@@ -296,8 +296,31 @@ pub struct EditorViewModel {
     pub word_wrap: bool,
     pub line_numbers: bool,
     pub highlight_line: bool,
+    /// The lines (0-based) of every selection's caret: highlighted as these settings say.
+    pub caret_lines: Vec<usize>,
+    /// `highlight_gutter`: the gutter of the caret lines gets the line highlight color.
+    pub highlight_gutter: bool,
+    /// `highlight_line_number`: their numbers are drawn brighter.
+    pub highlight_line_number: bool,
+    /// `relative_line_numbers` (with a single selection): numbers count from the caret's line,
+    /// which shows its own.
+    pub relative_line_numbers: bool,
     pub scroll_past_end: bool,
-    pub rulers: Vec<usize>,
+    pub rulers: Vec<RulerViewModel>,
+    /// The spaces and tabs `draw_white_space` draws (chars), on the lines around the visible ones.
+    pub white_space: Vec<usize>,
+    /// How control characters and Unicode white space are drawn: as a label in a box
+    /// (`control_character_style`, `draw_unicode_white_space`); the view finds them as it lays out.
+    pub control_characters: (
+        entities::white_space::ControlStyle,
+        entities::white_space::UnicodeWhiteSpace,
+    ),
+    /// `draw_indent_guides` / `indent_guide_options`: the guides on the lines around the visible ones.
+    pub indent_guides: Vec<entities::indent_guides::Guide>,
+    /// `indent_guide_options` has `solid` (else they are stippled).
+    pub solid_guides: bool,
+    /// `inactive_sheet_dimming` on a view whose group does not have the focus.
+    pub dimmed: bool,
     /// Enter is handled by the `auto_indent` text command instead of the widget.
     pub auto_indent: bool,
     /// Byte ranges to highlight (find panel matches).
@@ -331,6 +354,25 @@ pub struct EditorViewModel {
     pub minimap: Option<MinimapViewModel>,
     /// The mouse bindings, for the presses in the text (`mouse_controller::press_action`).
     pub mousemap: Rc<Mousemap>,
+}
+
+/// A ruler (`rulers`: a column, or `[column, style, width]`; `ruler_style` and `ruler_width`
+/// otherwise).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RulerViewModel {
+    pub column: usize,
+    pub style: RulerStyle,
+    /// In pixels.
+    pub width: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RulerStyle {
+    /// Dots one pixel apart (the default).
+    Dotted,
+    /// Dashes.
+    Stippled,
+    Solid,
 }
 
 /// The minimap's settings (Sublime's `always_show_minimap_viewport` and `draw_minimap_border`).
