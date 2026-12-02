@@ -213,6 +213,27 @@ fn project_data_reads_the_file_and_set_project_data_writes_it() {
 }
 
 #[test]
+fn set_project_data_keeps_the_rest_of_each_folder_s_entry() {
+    let world = World::new().with_file("/p/demo.sublime-project", PROJECT);
+    let mut editor = world.editor();
+    editor.open_project(Path::new("/p/demo.sublime-project"));
+    let folders = json!([
+        { "path": "/p/src", "name": "Sources", "folder_exclude_patterns": ["build"] },
+        "/p/docs",
+    ]);
+    assert!(editor.set_project_data(json!({ "folders": folders })));
+    let written: serde_json::Value =
+        serde_json::from_slice(&world.disk.bytes("/p/demo.sublime-project").unwrap()).unwrap();
+    assert_eq!(
+        written["folders"],
+        json!([
+            { "path": "src", "name": "Sources", "folder_exclude_patterns": ["build"] },
+            { "path": "docs" },
+        ])
+    );
+}
+
+#[test]
 fn a_window_without_a_project_reports_its_folders_as_project_data() {
     let world = World::new().with_dir("/p");
     let mut editor = world.editor();

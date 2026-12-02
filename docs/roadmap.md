@@ -1,8 +1,8 @@
-# Roadmap: what to do next (2026-11-27)
+# Roadmap: what to do next (2026-12-02)
 
 Plugins and Package Control are done (`docs/plugins.md`: phases A, B and C). This is the order the rest of the
 pending work should go in, most visible in daily use first. The full list of missing commands and settings is
-`docs/sublime-gap-analysis.md` (counted again on 2026-11-30: 176 / 285 commands, 50 / 200 settings); check `docs/sublime-native-commands.md` for a command's arguments before writing it,
+`docs/sublime-gap-analysis.md` (counted again on 2026-12-02: 181 / 285 commands, 74 / 200 settings); check `docs/sublime-native-commands.md` for a command's arguments before writing it,
 and ask Sublime itself where it documents nothing (`docs/plugins.md`, "Checking against Sublime itself").
 
 ## 1. Multiple cursors (done, 2026-11-24)
@@ -158,7 +158,7 @@ plugin cannot cause, so the probe could not tell toggle time from panel opening)
 `default_encoding`, `fallback_encoding`, `set_encoding`, `reopen {encoding}`, `detect_indentation`: about files
 opening and saving right, not only comfort. Before, a file was UTF-8, UTF-8 with BOM or else ISO 8859-1, and one with a
 null byte in its first 8 KB did not open ("looks like a binary file"), so UTF-16 files did not open at all. Done in
-three phases (2026-11-30), each a commit of its own, on `docs/update-gap-analysis`:
+three phases (2026-11-30), each a commit of its own (released in 0.1.13.1-alpha):
 
 - [x] **Phase 1 — Reading and saving** (2026-11-30; `entities::encoding`, `Document::from_bytes` / `to_bytes`):
   - Sublime's encodings by its names (`view.encoding()`, the menus' `encoding` arguments, ignoring case): UTF-8 and
@@ -239,13 +239,60 @@ lines' rows and the plugins' geometry (`entities/src/view_geometry.rs`) depend o
 each a commit of its own; before each, check its settings' defaults and behavior against Sublime 4215 (a portable
 copy with a probe plugin, "Checking against Sublime itself" in `docs/plugins.md`), and extend the GUI script.
 
-- [ ] **Phase 1 — Status bar and window title** (presenters only): `show_line_column` (and its `compact` value),
-  `selection_description_column_type` (virtual columns or chars), `show_full_path` and `show_rel_path` (the title).
-- [ ] **Phase 2 — Painting without changing the layout** (`views/editor_view.rs`, settings into `EditorViewModel`):
-  `draw_white_space` (`selection` / `all` / `none` and its list form), `draw_unicode_white_space`,
-  `control_character_style`, `draw_indent_guides` and `indent_guide_options` (normal / active guides),
-  `ruler_style` and `ruler_width`, `relative_line_numbers`, `highlight_line_number`, `highlight_gutter`,
-  `fold_style` (when the fold buttons show), `inactive_sheet_dimming`.
+- [x] **Phase 1 — Status bar and window title** (2026-12-02; presenters only: `presenters::status_bar`,
+  `presenters::window`). Checked against Sublime 4215 (a portable copy with a probe plugin setting selections and
+  settings, the status bar captured from the screen and the title read from the window; a status bar refreshes on a
+  settings change, not on a plugin's selection, so the probe touched a view setting after each step):
+  - The selection description: several selections (carets too) are "2 selection regions"; one selection only "3
+    characters selected", with "2 lines, " before it when it spans lines (a selection ending at a line's start counts
+    that line); a caret "Line 1, Column 6". It used to be "Line 1, Column 4; 3 characters selected" for any selection.
+  - `show_line_column` (`"enabled"`, the default, or `true`; `"compact"`: "1, 6"; `false`, `"disabled"` or any
+    other value: nothing) only changes a caret's position; selections are described whatever it says.
+  - `selection_description_column_type`: `"virtual"` (default) takes a tab to the next tab stop
+    (`text::line_virtual_col`); anything else counts chars. An emoji or a wide char is one column either way.
+  - The title is `<file>[ •] [(<project>)] - CodeLibre Text`: `show_full_path` (default true, false on macOS) the
+    path or the name; `show_rel_path` the path from the folder holding the file, with `/`, after the folder's name
+    when the window has several (`proj2/deep/b.txt`), else `show_full_path` says. `•` also on any untitled view that
+    is not scratch (Sublime marks an empty one). The project file's name, or the folders' names (their `name` in the
+    project data, else their own) separated by commas. `set_project_data` used to drop the folders' `name` and
+    other keys (`Project::set_folder_paths` keeps the entries of folders that stay).
+  - Not checked: a file inside two nested folders with `show_rel_path` (Sublime showed the full path, but it may have
+    been before the side bar read the folders, as it did for a file in a folder just added).
+  GUI script: `selection_description_as_drawn` (the title is the system's, not drawn by egui).
+- [x] **Phase 2 — Painting** (2026-12-02; rules in `entities::white_space` and `entities::indent_guides`, settings
+  into `EditorViewModel`, drawn by `views/editor_view.rs`). Checked against Sublime 4215 (a portable copy with a probe
+  plugin setting each option on a probe file, screenshots of the window; the text is `DISPLAY_TEXT` in
+  `frameworks/tests/app.rs`):
+  - `draw_white_space` (default `["selection"]`, a string is one option): `selection`, `leading`, `enclosed`,
+    `trailing`, `isolated` (a line of white space only), `all`, each with `_none`, `_tabs`, `_spaces`, `_mixed`
+    (against the view's `translate_tabs_to_spaces`), `_mixed_tabs`, `_mixed_spaces`, `_all`; applied in order, a
+    later option wins where both apply. A space is a dot, a tab a line to its end; drawn over the selection.
+  - Control characters are always a label in a box, `<0x07>` or with `control_character_style: "names"` `<BEL>`;
+    `draw_unicode_white_space` `punctuation` (default) labels the no-break, narrow and zero-width spaces (`<0xa0>`,
+    `<NBSP>`, `<ZWS>`), `all` the ideographic space too (`<FWSP>`), `none` none. The label takes the char's place
+    (the char gets a tiny font, the next one moves aside), so this one changes the layout a little: the plugins'
+    `text_to_layout` does not count it yet (phase 5). Names other than NBSP, ZWS, FWSP, BEL, ESC and DEL follow the
+    same pattern, unchecked. egui's font has no ideographic space: unlabelled it shows a box, Sublime a blank.
+  - Indent guides (`draw_indent_guides`, `indent_guide_options`: `draw_normal`, `draw_active`, `draw_active_single`,
+    `solid`): a guide at every multiple of `tab_size` below a line's indentation, from column 0; a blank line takes
+    the smaller indentation around it; the active guides are, at each guide column of the caret's line, the run of
+    lines holding it (`draw_active_single`: the innermost), in the scheme's `active_guide` color. Stippled (dots one
+    pixel apart) unless `solid`.
+  - `rulers` entries may be `[column, style, width]`; `ruler_style` (`dotted` by default, `stippled`, `solid`) and
+    `ruler_width` (1) for the others. Dots and dashes are a mesh of rectangles: egui's `dashed_line` loses dashes
+    of a pixel or two to anti-aliasing.
+  - The gutter: every caret's line (a selection's head line too) gets the line highlight color with
+    `highlight_gutter` and a brighter number with `highlight_line_number` (both default true); `highlight_line` now
+    paints every caret's line. `relative_line_numbers`: the distance from the caret's line, which shows its own
+    number; with several selections Sublime showed absolute numbers, and so do we.
+  - `inactive_sheet_dimming` (default true): a view whose group has not the focus. Sublime's theme blends its
+    background towards the tab bar's (Mariana: #303841 → #3a424a, 5% towards white); ours: 5% towards white on a dark
+    scheme, towards black on a light one.
+  - `fold_style` is how folding finds blocks, not when the buttons show: `auto` and `force_indentation` fold by
+    indentation (the only folding there is), `scope_only` folds only selections (Sublime 4215's `fold_by_level`
+    folded nothing in a Python file with it) and shows no fold buttons.
+  Not checked: which lines `highlight_line` paints for a selection that is not empty, and `relative_line_numbers` with
+  several carets beyond that one screenshot. GUI scripts: `display_settings_as_drawn`, `display_settings_changed_as_drawn`.
 - [ ] **Phase 3 — Matching** (rules in `entities`, painted by the view): `match_brackets` and its `_angle`, `_braces`,
   `_content`, `_square`; `match_tags` (by scope, as `fold_tag_attributes` finds tags); `match_selection` (the other
   occurrences of the selected word, outlined).

@@ -36,6 +36,22 @@ fn fold_folds_the_block_at_the_caret_and_moves_the_caret_out() {
     assert!(folds(&editor).is_empty());
 }
 
+/// `fold_style: "scope_only"` leaves out folding by indentation, the only kind there is (Sublime
+/// 4215's `fold_by_level` folded nothing in a Python file with it); a selection still folds.
+#[test]
+fn scope_only_folding_folds_no_indented_block() {
+    let world = World::new().with_preferences(serde_json::json!({ "fold_style": "scope_only" }));
+    let (mut editor, id) = editor_with_code(&world);
+    editor.sync_selection_from_view(id, Selection::caret(12));
+    editor.fold_selections();
+    editor.fold_by_level(1);
+    editor.toggle_fold_at_line(id, 0);
+    assert!(folds(&editor).is_empty());
+    editor.sync_selection_from_view(id, Selection::new(21, 24));
+    editor.fold_selections();
+    assert_eq!(folds(&editor), vec![(21, 24)]);
+}
+
 #[test]
 fn unfold_opens_the_folds_on_the_caret_s_line_and_a_caret_inside_opens_one() {
     let world = World::new();

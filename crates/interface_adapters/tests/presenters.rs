@@ -7,17 +7,18 @@ use entities::find::FindOptions;
 use entities::keymap::{Binding, KeyCombo};
 use entities::menu::MenuItem;
 use entities::selection::Selection;
+use entities::white_space::{ControlStyle, UnicodeWhiteSpace};
 use interface_adapters::presenters::{
     dialogs, editor as editor_presenter, find_panel, menu, output_panel, quick_panel, side_bar,
     status_bar, tabs, window,
 };
 use interface_adapters::view_models::{
-    DialogViewModel, FoldButtonViewModel, MinimapViewModel, TreeRowKind,
+    DialogViewModel, FoldButtonViewModel, MinimapViewModel, RulerStyle, RulerViewModel, TreeRowKind,
 };
 use interface_adapters::view_state::{QuickPanel, ViewState};
 use serde_json::json;
 use test_support::{open, World};
-use use_cases::editing::TextCommand;
+use use_cases::editing::{DragBy, DragCombine, DragPoint, DragSelect, TextCommand};
 use use_cases::search::SearchKind;
 use use_cases::Editor;
 
@@ -35,7 +36,11 @@ fn editor_with_text(world: &World, text: &str, selection: Selection) -> Editor {
 fn the_window_title_shows_the_path_and_unsaved_changes() {
     let world = World::new().with_file("/p/a.txt", "a");
     let mut editor = world.editor();
-    assert_eq!(window::present_title(&editor), "untitled - CodeLibre Text");
+    // Sublime 4215 marks an untitled view as unsaved even while it is empty.
+    assert_eq!(
+        window::present_title(&editor),
+        "untitled • - CodeLibre Text"
+    );
     open(&mut editor, "/p/a.txt");
     let path = PathBuf::from("/p/a.txt").display().to_string();
     assert_eq!(
@@ -50,6 +55,94 @@ fn the_window_title_shows_the_path_and_unsaved_changes() {
     editor.close_all_documents();
     editor.resolve_pending_close(use_cases::editor::CloseChoice::DontSave);
     assert_eq!(window::present_title(&editor), "CodeLibre Text");
+}
+
+/// The titles Sublime 4215 wrote for these settings (a probe plugin, 2026-12-02).
+#[test]
+fn the_window_title_follows_show_full_path_and_show_rel_path() {
+    let world = World::new()
+        .with_dir("/proj")
+        .with_file("/proj/sub/a.txt", "a")
+        .with_file("/other/b.txt", "b");
+    let mut editor = world.editor_opening(&["/proj"]);
+    open(&mut editor, "/proj/sub/a.txt");
+    let full = PathBuf::from("/proj/sub/a.txt").display().to_string();
+    assert_eq!(
+        window::present_title(&editor),
+        format!("{full} (proj) - CodeLibre Text")
+    );
+
+    let world = world.with_preferences(json!({ "show_full_path": false }));
+    let mut editor = world.editor_opening(&["/proj"]);
+    open(&mut editor, "/proj/sub/a.txt");
+    assert_eq!(
+        window::present_title(&editor),
+        "a.txt (proj) - CodeLibre Text"
+    );
+
+    // A relative path wins over show_full_path inside the folders; outside, show_full_path says.
+    let world = world.with_preferences(json!({ "show_full_path": false, "show_rel_path": true }));
+    let mut editor = world.editor_opening(&["/proj"]);
+    open(&mut editor, "/proj/sub/a.txt");
+    assert_eq!(
+        window::present_title(&editor),
+        "sub/a.txt (proj) - CodeLibre Text"
+    );
+    open(&mut editor, "/other/b.txt");
+    assert_eq!(
+        window::present_title(&editor),
+        "b.txt (proj) - CodeLibre Text"
+    );
+}
+
+#[test]
+fn the_window_title_names_every_folder_and_the_relative_path_its_folder() {
+    let world = World::new()
+        .with_dir("/proj")
+        .with_dir("/proj2")
+        .with_file("/proj2/deep/b.txt", "b")
+        .with_preferences(json!({ "show_rel_path": true }));
+    let mut editor = world.editor_opening(&["/proj", "/proj2"]);
+    open(&mut editor, "/proj2/deep/b.txt");
+    assert_eq!(
+        window::present_title(&editor),
+        "proj2/deep/b.txt (proj, proj2) - CodeLibre Text"
+    );
+
+    // A folder's name in the project data replaces its own.
+    editor.set_project_data(json!({ "folders": [{ "path": "/proj", "name": "Shown" }] }));
+    assert_eq!(
+        window::present_title(&editor),
+        format!(
+            "{} (Shown) - CodeLibre Text",
+            PathBuf::from("/proj2/deep/b.txt").display()
+        )
+    );
+}
+
+#[test]
+fn the_window_title_shows_the_project_file_s_name() {
+    let world = World::new().with_dir("/w/proj").with_file(
+        "/w/named.sublime-project",
+        r#"{ "folders": [{ "path": "proj" }] }"#,
+    );
+    let mut editor = world.editor();
+    assert!(editor.open_project(&PathBuf::from("/w/named.sublime-project")));
+    assert_eq!(
+        window::present_title(&editor),
+        "untitled • (named) - CodeLibre Text"
+    );
+}
+
+#[test]
+fn the_window_title_names_untitled_views_by_their_first_line() {
+    let world = World::new();
+    let mut editor = world.editor();
+    editor.run_text_command(TextCommand::Insert("hello world".into()));
+    assert_eq!(
+        window::present_title(&editor),
+        "hello world • - CodeLibre Text"
+    );
 }
 
 #[test]
@@ -189,8 +282,8 @@ fn folder_contents_are_cached_until_refreshed() {
 
 #[test]
 fn the_status_bar_shows_the_caret_and_document_details() {
-    let world = World::new()
-        .with_preferences(json!({ "show_encoding": true, "show_line_endings": true }));
+    let world =
+        World::new().with_preferences(json!({ "show_encoding": true, "show_line_endings": true }));
     let editor = editor_with_text(&world, "ab\ncdef", Selection::caret(5));
     let status = status_bar::present(&editor);
     assert_eq!(status.position, "Line 2, Column 3");
@@ -209,26 +302,127 @@ fn the_status_bar_shows_what_its_show_settings_say_with_sublime_s_defaults() {
     assert!(status.indentation.is_some() && status.syntax.is_some());
     assert_eq!((status.line_ending, status.encoding), (None, None));
 
-    let world = World::new()
-        .with_preferences(json!({ "show_indentation": false, "show_syntax": false }));
+    let world =
+        World::new().with_preferences(json!({ "show_indentation": false, "show_syntax": false }));
     let editor = editor_with_text(&world, "ab", Selection::caret(0));
     let status = status_bar::present(&editor);
     assert_eq!((status.indentation, status.syntax), (None, None));
 }
 
+/// What Sublime 4215's status bar said for each (a probe plugin, 2026-12-02).
+const PROBE_TEXT: &str = "\tab\tcd\nline 😀x 中yz é\n";
+
+fn position(world: &World, selections: &[Selection]) -> String {
+    let mut editor = editor_with_text(world, PROBE_TEXT, selections[0]);
+    let id = editor.active_document().unwrap().id;
+    // The others as Ctrl + drags add them.
+    for selection in &selections[1..] {
+        editor.drag_select(
+            id,
+            DragSelect {
+                anchor: DragPoint::at(selection.anchor),
+                head: DragPoint::at(selection.head),
+                by: DragBy::Characters,
+                combine: DragCombine::Add,
+                pressed: true,
+            },
+        );
+        editor.end_drag_select();
+    }
+    assert_eq!(
+        editor.active_document().unwrap().selections().len(),
+        selections.len()
+    );
+    status_bar::present(&editor).position
+}
+
 #[test]
-fn the_status_bar_counts_selected_characters() {
+fn the_status_bar_describes_one_selection_as_sublime_does() {
     let world = World::new();
-    let editor = editor_with_text(&world, "abc", Selection::new(0, 3));
     assert_eq!(
-        status_bar::present(&editor).position,
-        "Line 1, Column 4; 3 characters selected"
+        position(&world, &[Selection::new(1, 4)]),
+        "3 characters selected"
     );
-    let editor = editor_with_text(&world, "abc", Selection::new(0, 1));
     assert_eq!(
-        status_bar::present(&editor).position,
-        "Line 1, Column 2; 1 character selected"
+        position(&world, &[Selection::new(4, 1)]),
+        "3 characters selected"
     );
+    assert_eq!(
+        position(&world, &[Selection::new(12, 13)]),
+        "1 character selected"
+    );
+    assert_eq!(
+        position(&world, &[Selection::new(0, 12)]),
+        "2 lines, 12 characters selected"
+    );
+    // Ending at a line's start counts that line.
+    assert_eq!(
+        position(&world, &[Selection::new(0, 7)]),
+        "2 lines, 7 characters selected"
+    );
+    assert_eq!(
+        position(&world, &[Selection::new(0, 21)]),
+        "3 lines, 21 characters selected"
+    );
+}
+
+#[test]
+fn the_status_bar_counts_several_selections_carets_too() {
+    let world = World::new();
+    let two = [Selection::new(1, 2), Selection::new(4, 6)];
+    assert_eq!(position(&world, &two), "2 selection regions");
+    let carets = [
+        Selection::caret(1),
+        Selection::caret(8),
+        Selection::caret(10),
+    ];
+    assert_eq!(position(&world, &carets), "3 selection regions");
+}
+
+#[test]
+fn the_status_bar_counts_virtual_columns_unless_told_otherwise() {
+    let world = World::new();
+    assert_eq!(position(&world, &[Selection::caret(2)]), "Line 1, Column 6");
+    assert_eq!(position(&world, &[Selection::caret(4)]), "Line 1, Column 9");
+    assert_eq!(
+        position(&world, &[Selection::caret(13)]),
+        "Line 2, Column 7"
+    );
+    assert_eq!(
+        position(&world, &[Selection::caret(16)]),
+        "Line 2, Column 10"
+    );
+    for real in ["real", "anything else"] {
+        let world =
+            World::new().with_preferences(json!({ "selection_description_column_type": real }));
+        assert_eq!(position(&world, &[Selection::caret(2)]), "Line 1, Column 3");
+    }
+}
+
+#[test]
+fn show_line_column_shows_the_caret_in_full_compact_or_not_at_all() {
+    let caret = [Selection::caret(2)];
+    let selected = [Selection::new(1, 4)];
+    let two = [Selection::new(1, 2), Selection::new(4, 6)];
+    let cases = [
+        (json!("enabled"), "Line 1, Column 6"),
+        (json!(true), "Line 1, Column 6"),
+        (json!("compact"), "1, 6"),
+        (json!("disabled"), ""),
+        (json!(false), ""),
+        (json!("junk"), ""),
+    ];
+    for (value, shown) in cases {
+        let world = World::new().with_preferences(json!({ "show_line_column": value }));
+        assert_eq!(position(&world, &caret), shown, "{value}");
+        // Selections are described whatever it says.
+        assert_eq!(
+            position(&world, &selected),
+            "3 characters selected",
+            "{value}"
+        );
+        assert_eq!(position(&world, &two), "2 selection regions", "{value}");
+    }
 }
 
 #[test]
@@ -791,8 +985,81 @@ fn the_editor_view_model_reflects_the_document_and_its_settings() {
     assert_eq!(model.font_size, 11.0);
     assert_eq!(model.tab_size, 2);
     assert!(model.word_wrap && model.line_numbers && model.highlight_line && model.auto_indent);
-    assert_eq!(model.rulers, vec![79]);
+    assert_eq!(
+        model.rulers,
+        vec![RulerViewModel {
+            column: 79,
+            style: RulerStyle::Dotted,
+            width: 1.0
+        }]
+    );
     assert!(!model.read_only);
+}
+
+/// What Sublime 4215 drew for these settings (screenshots of a portable copy, 2026-12-02).
+#[test]
+fn rulers_take_their_style_and_width_or_the_settings() {
+    let world = World::new().with_preferences(json!({
+        "rulers": [[10, "solid", 2], 20, [30, "stippled"], "junk"],
+        "ruler_style": "solid",
+        "ruler_width": 3,
+    }));
+    let mut editor = editor_with_text(&world, "x", Selection::caret(0));
+    let model = editor_presenter::present(&mut editor, &mut ViewState::default()).unwrap();
+    let ruler = |column, style, width| RulerViewModel {
+        column,
+        style,
+        width,
+    };
+    assert_eq!(
+        model.rulers,
+        vec![
+            ruler(10, RulerStyle::Solid, 2.0),
+            ruler(20, RulerStyle::Solid, 3.0),
+            ruler(30, RulerStyle::Stippled, 3.0),
+        ]
+    );
+}
+
+#[test]
+fn the_view_gets_the_white_space_guides_and_gutter_settings() {
+    let world = World::new();
+    let text = "a:\n\tb  c\n\td";
+    let mut editor = editor_with_text(&world, text, Selection::caret(5));
+    let model = editor_presenter::present(&mut editor, &mut ViewState::default()).unwrap();
+    // Sublime's defaults: white space under the selection only, normal guides, the caret's line
+    // highlighted in the gutter.
+    assert!(model.white_space.is_empty());
+    let guides: Vec<(usize, usize)> = model.indent_guides.iter().map(|g| (g.line, g.column)).collect();
+    assert_eq!(guides, vec![(1, 0), (2, 0)]);
+    assert_eq!(model.caret_lines, vec![1]);
+    assert!(model.highlight_gutter && model.highlight_line_number && !model.relative_line_numbers);
+    assert!(!model.solid_guides && !model.dimmed);
+    assert_eq!(
+        model.control_characters,
+        (ControlStyle::Hex, UnicodeWhiteSpace::Punctuation)
+    );
+
+    let world = World::new().with_preferences(json!({
+        "draw_white_space": "all",
+        "draw_indent_guides": false,
+        "relative_line_numbers": true,
+        "highlight_gutter": false,
+        "control_character_style": "names",
+        "draw_unicode_white_space": "all",
+        "fold_style": "scope_only",
+    }));
+    let mut editor = editor_with_text(&world, text, Selection::caret(5));
+    let model = editor_presenter::present(&mut editor, &mut ViewState::default()).unwrap();
+    assert_eq!(model.white_space, vec![3, 5, 6, 9]);
+    assert!(model.indent_guides.is_empty());
+    assert!(model.relative_line_numbers && !model.highlight_gutter);
+    assert_eq!(
+        model.control_characters,
+        (ControlStyle::Names, UnicodeWhiteSpace::All)
+    );
+    // No folding by indentation, the only folding there is.
+    assert_eq!(model.fold_buttons, None);
 }
 
 #[test]
