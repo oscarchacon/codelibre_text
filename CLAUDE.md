@@ -110,6 +110,9 @@ Keep Clean Architecture names: Entities, Use Cases, Controllers, Presenters, Vie
   frame, from `command_controller::poll_plugins`) records the active view's places, the commands that ran
   (`note_command`, also for keys the widget does itself and `UiEvent::TextClicked`) decide whether a change merges;
   records are hidden `jump_key_*` region sets, so they move with the text.
+- Lines of dots or short dashes (indent guides, rulers): `editor_view::vertical_line`, a mesh of rectangles; egui's
+  `Shape::dashed_line` and 1-pixel `rect_filled`s fade away with anti-aliasing. Guides and white space marks are
+  painted over the text (the widget paints the selection over the background shapes).
 - Default fonts lack ▸ ▾ ● ✕; draw shapes or use `×`. On macOS shortcuts show as ⇧+⌘+P (`KeyCombo::display`); `app.rs` adds the
   system's San Francisco (and Apple Symbols) font for ⌘ ⇧ ⌥ ⌃ ⎋ ⌫, which egui's fonts lack or draw thin.
 - `persist_setting` re-serializes the user's `Preferences.sublime-settings` (comments are lost), as Sublime does.
@@ -157,7 +160,7 @@ Keep Clean Architecture names: Entities, Use Cases, Controllers, Presenters, Vie
   (`check_installed_packages`); `install_package_control` downloads Package Control there with `curl`.
 
 ## Pending work (read before starting new features)
-- `docs/roadmap.md` — what to do next, in order (multiple cursors, the find panel toggles, multi-selected tabs and encodings done; display settings next, in five phases).
+- `docs/roadmap.md` — what to do next, in order (multiple cursors, the find panel toggles, multi-selected tabs and encodings done; display settings next, in five phases: phases 1 and 2, the status bar, the title and the painting, done 2026-12-02).
 - `docs/plugins.md` — Python plugins: phases A, B and C done; phase B's core (call ids, timers, view events, quick / input panels,
   dialogs, resources, scratch views, output panels and their results, build systems, the input panel's view, statuses
   and regions drawn, query_context, command hooks, input handlers, command metadata, projects); clones, windows,

@@ -1919,8 +1919,24 @@ msgid "No matches"
 msgstr ""
 
 #: crates/interface_adapters/src/presenters/status_bar.rs
-msgid "Line {line}, Column {column}"
+msgid "Spaces: {size}"
 msgstr ""
+
+#: crates/interface_adapters/src/presenters/status_bar.rs
+msgid "Tab Size: {size}"
+msgstr ""
+
+#: crates/interface_adapters/src/presenters/status_bar.rs
+msgid "{count} selection region"
+msgid_plural "{count} selection regions"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/interface_adapters/src/presenters/status_bar.rs
+msgid "{lines} lines, {count} character selected"
+msgid_plural "{lines} lines, {count} characters selected"
+msgstr[0] ""
+msgstr[1] ""
 
 #: crates/interface_adapters/src/presenters/status_bar.rs
 msgid "{count} character selected"
@@ -1929,11 +1945,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: crates/interface_adapters/src/presenters/status_bar.rs
-msgid "Spaces: {size}"
-msgstr ""
-
-#: crates/interface_adapters/src/presenters/status_bar.rs
-msgid "Tab Size: {size}"
+msgid "Line {line}, Column {column}"
 msgstr ""
 
 #: crates/frameworks/src/views/dialogs.rs

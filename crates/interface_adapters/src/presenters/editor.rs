@@ -1,9 +1,15 @@
 use entities::command::Command;
 use entities::document::{Document, DocumentId, RegionSet, SheetKind};
 use entities::folding::fold_headers;
+use entities::indent_guides::{indent_guides, Guide, GuideOptions};
+use entities::settings::Settings;
+use entities::white_space::{
+    drawn_white_space, ControlStyle, UnicodeWhiteSpace, WhiteSpaceOptions,
+};
 use entities::minihtml;
 use entities::text::line_col;
 use serde_json::{json, Value};
+use std::ops::Range;
 use use_cases::documents::image_source;
 use use_cases::find_replace::FIND_AREA;
 use use_cases::plugin_popups::{HIDE_ON_MOUSE_MOVE, HIDE_ON_MOUSE_MOVE_AWAY};
@@ -12,7 +18,7 @@ use use_cases::Editor;
 use crate::view_models::{
     AnnotationViewModel, AutoCompleteViewModel, CompletionViewModel, EditorViewModel,
     FoldButtonViewModel, HtmlViewModel, MinimapViewModel, PhantomLayout, PhantomViewModel,
-    PopupViewModel, RegionViewModel, SheetViewModel, Underline,
+    PopupViewModel, RegionViewModel, RulerStyle, RulerViewModel, SheetViewModel, Underline,
 };
 use crate::view_state::ViewState;
 
@@ -133,8 +139,24 @@ pub fn present_document(
         word_wrap: settings.get("word_wrap") == Some(&Value::Bool(true)),
         line_numbers: settings.bool("line_numbers", true),
         highlight_line: settings.bool("highlight_line", true),
+        caret_lines: caret_lines(doc),
+        highlight_gutter: settings.bool("highlight_gutter", true),
+        highlight_line_number: settings.bool("highlight_line_number", true),
+        relative_line_numbers: settings.bool("relative_line_numbers", false)
+            && doc.extra_selections().is_empty(),
         scroll_past_end: settings.bool("scroll_past_end", true),
-        rulers: settings.numbers("rulers"),
+        rulers: present_rulers(&settings),
+        white_space: present_white_space(doc, &settings),
+        control_characters: control_characters(&settings),
+        indent_guides: present_indent_guides(doc, &settings),
+        solid_guides: GuideOptions::parse(
+            settings
+                .strings("indent_guide_options")
+                .iter()
+                .map(String::as_str),
+        )
+        .solid,
+        dimmed: !active && settings.bool("inactive_sheet_dimming", true),
         auto_indent: settings.bool("auto_indent", true),
         find_matches,
         regions: doc
@@ -156,9 +178,10 @@ pub fn present_document(
             .map(|&(a, b)| (a.min(len), b.min(len)))
             .filter(|(a, b)| a < b)
             .collect(),
-        fold_buttons: settings
-            .bool("fold_buttons", true)
-            .then(|| present_fold_buttons(doc, settings.usize("tab_size", 4).max(1))),
+        // `fold_style: "scope_only"`: no folding by indentation, the only kind there is.
+        fold_buttons: (settings.bool("fold_buttons", true)
+            && settings.str("fold_style") != Some("scope_only"))
+        .then(|| present_fold_buttons(doc, settings.usize("tab_size", 4).max(1))),
         fade_fold_buttons: settings.bool("fade_fold_buttons", true),
         sheet: present_sheet(editor, doc),
         take_focus,
@@ -311,6 +334,111 @@ fn present_regions(editor: &Editor, set: &RegionSet, len: usize) -> Option<Regio
         annotations,
         annotation_color: set.annotation_color.clone(),
     })
+}
+
+/// The lines on screen and a screen's worth around them (for the next scroll), 0-based.
+fn lines_around_visible(doc: &Document) -> Range<usize> {
+    let (start, end) = doc.visible_range();
+    let (first, last) = (line_col(&doc.text, start).0, line_col(&doc.text, end).0);
+    let margin = last - first + 1;
+    first.saturating_sub(margin)..last + margin + 1
+}
+
+/// The line of each selection's caret, in order, once each.
+fn caret_lines(doc: &Document) -> Vec<usize> {
+    let mut lines: Vec<usize> = doc
+        .selections()
+        .iter()
+        .map(|s| line_col(&doc.text, s.head).0)
+        .collect();
+    lines.sort_unstable();
+    lines.dedup();
+    lines
+}
+
+/// `rulers`: each a column or `[column, style, width]`, the rest from `ruler_style` and
+/// `ruler_width` (Sublime 4215: "dotted" and 1 by default).
+fn present_rulers(settings: &Settings) -> Vec<RulerViewModel> {
+    let style_of = |value: Option<&Value>, default: RulerStyle| match value.and_then(Value::as_str) {
+        Some("dotted") => RulerStyle::Dotted,
+        Some("stippled") => RulerStyle::Stippled,
+        Some("solid") => RulerStyle::Solid,
+        _ => default,
+    };
+    let style = style_of(settings.get("ruler_style"), RulerStyle::Dotted);
+    let width = settings.f32("ruler_width", 1.0).max(0.5);
+    settings
+        .get("rulers")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|ruler| {
+            let (column, parts) = match ruler {
+                Value::Array(parts) => (parts.first()?.as_u64()?, parts.as_slice()),
+                value => (value.as_u64()?, &[][..]),
+            };
+            Some(RulerViewModel {
+                column: column as usize,
+                style: style_of(parts.get(1), style),
+                width: parts
+                    .get(2)
+                    .and_then(Value::as_f64)
+                    .map_or(width, |w| (w as f32).max(0.5)),
+            })
+        })
+        .collect()
+}
+
+/// A setting that is a list of strings or a single one (`draw_white_space: "all"`).
+fn string_list(settings: &Settings, key: &str, default: &[&str]) -> Vec<String> {
+    match settings.get(key) {
+        Some(Value::String(one)) => vec![one.clone()],
+        Some(Value::Array(_)) => settings.strings(key),
+        _ => default.iter().map(|s| s.to_string()).collect(),
+    }
+}
+
+fn present_white_space(doc: &Document, settings: &Settings) -> Vec<usize> {
+    if doc.sheet != SheetKind::Text {
+        return Vec::new();
+    }
+    let options = string_list(settings, "draw_white_space", &["selection"]);
+    let options = WhiteSpaceOptions::parse(options.iter().map(String::as_str));
+    drawn_white_space(
+        &doc.text,
+        lines_around_visible(doc),
+        &doc.selections(),
+        &options,
+        settings.bool("translate_tabs_to_spaces", false),
+    )
+}
+
+fn control_characters(settings: &Settings) -> (ControlStyle, UnicodeWhiteSpace) {
+    let style = match settings.str("control_character_style") {
+        Some("names") => ControlStyle::Names,
+        _ => ControlStyle::Hex,
+    };
+    let unicode = match settings.str("draw_unicode_white_space") {
+        Some("none") => UnicodeWhiteSpace::None,
+        Some("all") => UnicodeWhiteSpace::All,
+        _ => UnicodeWhiteSpace::Punctuation,
+    };
+    (style, unicode)
+}
+
+fn present_indent_guides(doc: &Document, settings: &Settings) -> Vec<Guide> {
+    if doc.sheet != SheetKind::Text || !settings.bool("draw_indent_guides", true) {
+        return Vec::new();
+    }
+    let options = string_list(settings, "indent_guide_options", &["draw_normal"]);
+    let options = GuideOptions::parse(options.iter().map(String::as_str));
+    indent_guides(
+        &doc.text,
+        settings.usize("tab_size", 4),
+        lines_around_visible(doc),
+        Some(line_col(&doc.text, doc.selection().head).0),
+        options,
+    )
 }
 
 /// The gutter's fold arrows on the lines on screen (and a screen's worth around them, for the

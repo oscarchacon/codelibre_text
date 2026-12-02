@@ -816,7 +816,7 @@ dependencies = [
 
 [[package]]
 name = "codelibre_text"
-version = "0.1.0-alpha"
+version = "0.1.13-alpha+1"
 dependencies = [
  "arboard",
  "clap",
@@ -1313,7 +1313,7 @@ checksum = "66b7e2430c6dff6a955451e2cfc438f09cea1965a9d6f87f7e3b90decc014099"
 
 [[package]]
 name = "entities"
-version = "0.1.0-alpha"
+version = "0.1.13-alpha+1"
 dependencies = [
  "encoding_rs",
  "regex",
@@ -2045,7 +2045,7 @@ dependencies = [
 
 [[package]]
 name = "interface_adapters"
-version = "0.1.0-alpha"
+version = "0.1.13-alpha+1"
 dependencies = [
  "entities",
  "regex",
@@ -3718,7 +3718,7 @@ dependencies = [
 
 [[package]]
 name = "test_support"
-version = "0.1.0-alpha"
+version = "0.1.13-alpha+1"
 dependencies = [
  "entities",
  "serde_json",
@@ -4073,7 +4073,7 @@ checksum = "daf8dba3b7eb870caf1ddeed7bc9d2a049f3cfdfae7cb521b087cc33ae4c49da"
 
 [[package]]
 name = "use_cases"
-version = "0.1.0-alpha"
+version = "0.1.13-alpha+1"
 dependencies = [
  "entities",
  "fuzzy-matcher",
