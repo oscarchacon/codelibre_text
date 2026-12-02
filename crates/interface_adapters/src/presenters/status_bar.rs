@@ -1,8 +1,10 @@
 use std::time::Duration;
 
-use entities::document::SheetKind;
+use entities::document::{Document, SheetKind};
 use entities::encoding::Encoding;
-use entities::text::line_col;
+use entities::settings::Settings;
+use entities::text::{line_col, line_virtual_col};
+use serde_json::Value;
 use use_cases::Editor;
 
 use crate::view_models::StatusBarViewModel;
@@ -36,24 +38,9 @@ pub fn present(editor: &Editor) -> StatusBarViewModel {
         return empty;
     };
 
-    let selection = doc.selection();
-    let (line, column) = line_col(&doc.text, selection.head);
-    let mut position = editor.tr_args(
-        "Line {line}, Column {column}",
-        &[("line", &(line + 1)), ("column", &(column + 1))],
-    );
-    if !selection.is_empty() {
-        position.push_str("; ");
-        position.push_str(&editor.tr_n(
-            "{count} character selected",
-            "{count} characters selected",
-            selection.len(),
-            &[],
-        ));
-    }
-
     let settings = editor.view_settings();
     let tab_size = settings.usize("tab_size", 4);
+    let position = describe_selections(editor, doc, &settings, tab_size);
     // Sublime's defaults: the indentation and the syntax shown, line endings and encoding not.
     let shown = |key: &str, default: bool| settings.bool(key, default);
     StatusBarViewModel {
@@ -71,8 +58,7 @@ pub fn present(editor: &Editor) -> StatusBarViewModel {
                 editor.tr_args("Tab Size: {size}", &[("size", &tab_size)])
             }
         }),
-        line_ending: shown("show_line_endings", false)
-            .then(|| doc.line_ending.label().to_string()),
+        line_ending: shown("show_line_endings", false).then(|| doc.line_ending.label().to_string()),
         // A file in no encoding yet (plain ASCII, a new file) shows the one it will be saved in.
         encoding: shown("show_encoding", false).then(|| {
             match doc.encoding {
@@ -86,5 +72,65 @@ pub fn present(editor: &Editor) -> StatusBarViewModel {
         }),
         syntax: shown("show_syntax", true).then(|| doc.syntax.clone()),
         ..empty
+    }
+}
+
+/// Sublime 4215's selection description: "2 selection regions" for several selections, "3
+/// characters selected" (with "2 lines, " before it when it spans lines) for one selection, and
+/// for a caret its line and column as `show_line_column` says: `"enabled"` (or `true`, the
+/// default) "Line 1, Column 6", `"compact"` "1, 6", anything else nothing. The column is virtual
+/// (tabs to the next tab stop) only when `selection_description_column_type` is `"virtual"`.
+fn describe_selections(
+    editor: &Editor,
+    doc: &Document,
+    settings: &Settings,
+    tab_size: usize,
+) -> String {
+    let selections = doc.selections();
+    if selections.len() > 1 {
+        return editor.tr_n(
+            "{count} selection region",
+            "{count} selection regions",
+            selections.len(),
+            &[],
+        );
+    }
+    let selection = doc.selection();
+    if !selection.is_empty() {
+        let (first, _) = line_col(&doc.text, selection.start());
+        let (last, _) = line_col(&doc.text, selection.end());
+        let count = selection.len();
+        return if last > first {
+            editor.tr_n(
+                "{lines} lines, {count} character selected",
+                "{lines} lines, {count} characters selected",
+                count,
+                &[("lines", &(last - first + 1))],
+            )
+        } else {
+            editor.tr_n(
+                "{count} character selected",
+                "{count} characters selected",
+                count,
+                &[],
+            )
+        };
+    }
+    let (line, column) = match settings.str("selection_description_column_type") {
+        Some("virtual") | None => line_virtual_col(&doc.text, selection.head, tab_size),
+        Some(_) => line_col(&doc.text, selection.head),
+    };
+    let (line, column) = (line + 1, column + 1);
+    match settings.get("show_line_column") {
+        None | Some(Value::Bool(true)) => editor.tr_args(
+            "Line {line}, Column {column}",
+            &[("line", &line), ("column", &column)],
+        ),
+        Some(Value::String(style)) if style == "enabled" => editor.tr_args(
+            "Line {line}, Column {column}",
+            &[("line", &line), ("column", &column)],
+        ),
+        Some(Value::String(style)) if style == "compact" => format!("{line}, {column}"),
+        Some(_) => String::new(),
     }
 }

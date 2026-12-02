@@ -37,6 +37,22 @@ pub fn line_col(text: &str, char_index: usize) -> (usize, usize) {
     (line, column)
 }
 
+/// Zero-based (line, column) of a char index, the column counting a tab up to the next multiple
+/// of `tab_size`: Sublime's virtual column (`selection_description_column_type: "virtual"`).
+/// Every other char, wide or not, is one column, as in Sublime 4215's status bar.
+pub fn line_virtual_col(text: &str, char_index: usize, tab_size: usize) -> (usize, usize) {
+    let tab_size = tab_size.max(1);
+    let byte = char_to_byte(text, char_index);
+    let line = text[..byte].matches('\n').count();
+    let column = text[line_start(text, byte)..byte]
+        .chars()
+        .fold(0, |column, c| match c {
+            '\t' => (column / tab_size + 1) * tab_size,
+            _ => column + 1,
+        });
+    (line, column)
+}
+
 /// Char index of the start of a zero-based line (clamped to the end of the text).
 pub fn line_to_char(text: &str, line: usize) -> usize {
     if line == 0 {

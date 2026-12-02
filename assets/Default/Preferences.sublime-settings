@@ -56,11 +56,103 @@
 	"fold_buttons": true,
 	"fade_fold_buttons": true,
 
+	// The style of code folding to use
+	// - "auto": Use whatever the default is for the syntax in use
+	// - "force_indentation": Always use indentation-based code folding
+	// - "scope_only": Only allow syntax-based code folding (there is none yet,
+	//   so nothing folds but selections)
+	"fold_style": "auto",
+
 	// Highlight the line the caret is on
 	"highlight_line": true,
 
-	// Columns to draw vertical rulers at, e.g. [80, 120]
+	// If enabled, will highlight the gutter for any line with a caret
+	"highlight_gutter": true,
+
+	// If enabled, will highlight the line number in the gutter for any line
+	// with a caret
+	"highlight_line_number": true,
+
+	// relative_line_numbers will draw each line number as the distance from
+	// the current line
+	"relative_line_numbers": false,
+
+	// Columns in which to display vertical rulers. Each entry may also be a
+	// list of the column, the ruler style and optionally the ruler width, for
+	// example: [[80, "solid", 2], 78, [90, "dotted"]]
 	"rulers": [],
+
+	// Controls how ruler lines are drawn
+	// - "dotted": Drawn as a dotted line
+	// - "stippled": Drawn as a stippled line
+	// - "solid": Drawn as a solid line
+	"ruler_style": "dotted",
+
+	// Controls how wide ruler lines are drawn
+	"ruler_width": 1.0,
+
+	// Controls when white space is drawn. Any of the following options may be
+	// combined:
+	// - "selection": Draw white space under the current selection.
+	// - "leading": Draw any white space between the beginning of a line and the
+	//              first character.
+	// - "enclosed": Draw white space enclosed by other characters.
+	// - "trailing": Draw white space following the last character on a line.
+	// - "isolated": Draw white space on lines containing no other characters.
+	// - "all": All of the above, ie. always draw white space.
+	//
+	// These options may be further refined by appending any of the following
+	// separated by an underscore:
+	// - "none": Don't draw this kind of white space.
+	// - "tabs": Only draw tabs here.
+	// - "spaces": Only draw spaces here.
+	// - "mixed": Only draw white space that does not match the indentation
+	//            style. For example if "translate_tabs_to_spaces" is true only
+	//            draw tabs.
+	// - "mixed_tabs": Like "mixed" but only draw tabs.
+	// - "mixed_spaces": Like "mixed" but only draw spaces.
+	// - "all": Draw both tabs and spaces. This is the default.
+	//
+	// Options are applied in sequence, so a later option may override an
+	// earlier one: ["all", "leading_none"] draws white space everywhere but
+	// before a line's first character.
+	"draw_white_space": ["selection"],
+
+	// Controls how non-ascii white space is drawn.
+	// - "none": Draw unicode white space verbatim, eg. hiding zero-width
+	//           spaces.
+	// - "punctuation": Draw codepoints of unicode white space defined as
+	//                  punctuation. This includes NBSP, but excludes the CJK
+	//                  Ideographic Space.
+	// - "all": Draw codepoints of all non-ascii space characters.
+	"draw_unicode_white_space": "punctuation",
+
+	// Control characters (or white space if enabled) can be drawn as either hex
+	// or using their abbreviation:
+	// - "hex": Draw characters using their hex encoding, ie. <0xA0>
+	// - "names": Draw characters using their abbreviation, ie. <NBSP>
+	"control_character_style": "hex",
+
+	// Set to false to turn off the indentation guides.
+	// The color of the indent guides may be customized by editing the color
+	// scheme: "guide" and "active_guide"
+	"draw_indent_guides": true,
+
+	// Controls how the indent guides are drawn. Options may be combined, with
+	// valid options being:
+	//  - "draw_normal" - will draw plain indent guides for every indentation
+	//    group
+	//  - "draw_active" - will draw indent guides for the group
+	//    containing the caret in a different color
+	//  - "draw_active_single" - will draw the right-most indent guide in the
+	//    group containing the caret in a different color
+	//  - "solid" - can be combined with any of the draw_* options to draw
+	//    solid instead of stippled lines
+	"indent_guide_options": ["draw_normal"],
+
+	// If inactive sheets should have their background slightly modified to
+	// make input focus more obvious.
+	"inactive_sheet_dimming": true,
 
 	// Allow scrolling past the last line
 	"scroll_past_end": true,
@@ -136,6 +228,26 @@
 
 	// Display syntax in the status bar
 	"show_syntax": true,
+
+	// Show Line, Column in the status bar in full length, compact or completely
+	// hidden. Valid values are "enabled", "compact" and "disabled"
+	"show_line_column": "enabled",
+
+	// Controls what type of columns selection description ("Line X, Column Y"
+	// in the status bar) uses:
+	// - "virtual": Count virtual columns. Tabs count as their width in spaces.
+	// - "real": Count real columns. Tabs count as one column.
+	"selection_description_column_type": "virtual",
+
+	// Show the full path to files in the title bar. On Mac, this value is
+	// overridden in the platform specific settings, with a default value of
+	// false.
+	"show_full_path": true,
+
+	// Show the relative path to files in the title bar. This overrides
+	// show_full_path for files that are listed in the sidebar, however
+	// show_full_path is still used for other files.
+	"show_rel_path": false,
 
 	// Hidden from the side bar and Goto Anything, and not searched by Find in Files
 	"folder_exclude_patterns": [".git", ".svn", ".hg", "CVS", "node_modules", "target", "__pycache__"],

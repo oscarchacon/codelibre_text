@@ -32,43 +32,78 @@ impl Project {
     /// The folders a project opens: the `folders` entries' `path`s, relative to the project file
     /// (or to `.` when there is no file). A missing `path` is the project's own folder.
     pub fn folder_paths(&self) -> Vec<PathBuf> {
-        let base = self
-            .file
-            .as_deref()
-            .and_then(Path::parent)
-            .map(Path::to_path_buf)
-            .unwrap_or_default();
+        self.folders().into_iter().map(|(path, _)| path).collect()
+    }
+
+    /// [`Project::folder_paths`], each with the `name` its entry gives it (the side bar's and the
+    /// window title's), if any.
+    pub fn folders(&self) -> Vec<(PathBuf, Option<String>)> {
         self.data
             .get("folders")
             .and_then(Value::as_array)
             .into_iter()
             .flatten()
             .filter_map(|folder| {
-                folder
+                let path = folder
                     .get("path")
                     .and_then(Value::as_str)
-                    .or_else(|| folder.as_str())
+                    .or_else(|| folder.as_str())?;
+                let name = folder.get("name").and_then(Value::as_str).map(String::from);
+                Some((path, name))
             })
-            .map(|path| {
-                if path == "." {
-                    base.clone()
-                } else {
-                    base.join(path)
-                }
-            })
+            .map(|(path, name)| (self.resolve(path), name))
             .collect()
     }
 
-    /// Replaces the folders of the project (`add_folder` / `remove_folder` keep it up to date).
+    /// A folder entry's `path`, relative to the project file's folder (or to `.` without a file).
+    fn resolve(&self, path: &str) -> PathBuf {
+        let base = self
+            .file
+            .as_deref()
+            .and_then(Path::parent)
+            .map(Path::to_path_buf)
+            .unwrap_or_default();
+        if path == "." {
+            base
+        } else {
+            base.join(path)
+        }
+    }
+
+    /// Replaces the folders of the project (`add_folder` / `remove_folder` keep it up to date),
+    /// relative to the project file's folder. A folder the project already had keeps the rest of
+    /// its entry (its `name`, exclude patterns…).
     pub fn set_folder_paths(&mut self, folders: &[PathBuf]) {
         let base = self.file.as_deref().and_then(Path::parent);
+        let old: Vec<(PathBuf, Value)> = self
+            .data
+            .get("folders")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|entry| {
+                let path = entry
+                    .get("path")
+                    .and_then(Value::as_str)
+                    .or_else(|| entry.as_str())?;
+                Some((self.resolve(path), entry.clone()))
+            })
+            .collect();
         let entries: Vec<Value> = folders
             .iter()
             .map(|folder| {
                 let path = base
                     .and_then(|base| folder.strip_prefix(base).ok())
                     .unwrap_or(folder);
-                json!({ "path": path.display().to_string() })
+                let path = Value::String(path.display().to_string());
+                match old.iter().find(|(old, _)| old == folder) {
+                    Some((_, Value::Object(entry))) => {
+                        let mut entry = entry.clone();
+                        entry.insert("path".to_string(), path);
+                        Value::Object(entry)
+                    }
+                    _ => json!({ "path": path }),
+                }
             })
             .collect();
         self.data

@@ -22,10 +22,12 @@ use entities::selection::Selection;
 use entities::text::{byte_to_char, char_to_byte, line_col};
 use entities::text_commands::CaretMotion;
 use entities::view_geometry::ViewGeometry;
+use entities::white_space;
 use interface_adapters::controllers::ui_controller::UiEvent;
 use interface_adapters::view_models::{
     AutoCompleteViewModel, CompletionViewModel, ContextMenuViewModel, EditorViewModel,
-    PhantomLayout, PhantomViewModel, PopupViewModel, RegionViewModel, SheetViewModel, Underline,
+    PhantomLayout, PhantomViewModel, PopupViewModel, RegionViewModel, RulerStyle, RulerViewModel,
+    SheetViewModel, Underline,
 };
 use use_cases::plugin_popups::HoverZone;
 
@@ -66,7 +68,12 @@ pub fn show(
     let id = widget_id(model.document);
     let ctx = ui.ctx().clone();
     let mut engine = engine.borrow_mut();
-    let colors = Colors::from_scheme(&engine.scheme(&model.color_scheme).settings);
+    let mut colors = Colors::from_scheme(&engine.scheme(&model.color_scheme).settings);
+    if model.dimmed {
+        colors = colors.dimmed();
+        ui.painter()
+            .rect_filled(ui.max_rect(), 0.0, colors.background);
+    }
     let region_colors: Vec<Color32> = model
         .regions
         .iter()
@@ -224,6 +231,7 @@ pub fn show(
                         row_height,
                         char_width,
                     );
+                    make_room_for_labels(&mut job, text, model, char_width);
                     hide_folds(&mut job, text, &model.folds, char_width);
                     ui.fonts(|f| f.layout_job(job))
                 };
@@ -368,25 +376,28 @@ pub fn show(
                     .translate(origin.to_vec2());
 
                 let mut shapes = Vec::new();
-                if model.highlight_line && selection.is_empty() {
-                    shapes.push(Shape::rect_filled(
-                        Rect::from_min_max(
-                            egui::pos2(viewport.left(), caret.top()),
-                            egui::pos2(viewport.right(), caret.top() + row_height),
-                        ),
-                        0.0,
-                        colors.line_highlight,
-                    ));
+                if model.highlight_line {
+                    // The row of every caret (the primary one as the widget has it now).
+                    let carets = std::iter::once(selection)
+                        .chain(model.extra_selections.iter().copied())
+                        .filter(Selection::is_empty);
+                    for caret in carets {
+                        let at = galley
+                            .pos_from_ccursor(CCursor::new(caret.head))
+                            .translate(origin.to_vec2());
+                        shapes.push(Shape::rect_filled(
+                            Rect::from_min_max(
+                                egui::pos2(viewport.left(), at.top()),
+                                egui::pos2(viewport.right(), at.top() + row_height),
+                            ),
+                            0.0,
+                            colors.line_highlight,
+                        ));
+                    }
                 }
-                for &column in &model.rulers {
-                    let x = origin.x + column as f32 * char_width;
-                    shapes.push(Shape::line_segment(
-                        [
-                            egui::pos2(x, viewport.top()),
-                            egui::pos2(x, viewport.bottom()),
-                        ],
-                        Stroke::new(1.0_f32, colors.guide),
-                    ));
+                for ruler in &model.rulers {
+                    let x = origin.x + ruler.column as f32 * char_width;
+                    shapes.extend(ruler_shapes(ruler, x, viewport, colors.guide));
                 }
                 shapes.extend(find_match_shapes(
                     model,
@@ -465,6 +476,24 @@ pub fn show(
                     }
                 }
                 ui.painter().set(background, Shape::Vec(shapes));
+                // Guides, white space and labels go over the selection, as in Sublime (they keep out
+                // of the glyphs).
+                let mut over = indent_guide_shapes(
+                    model, text, galley, origin, viewport, char_width, row_height, &colors,
+                );
+                over.extend(white_space_shapes(
+                    model,
+                    text,
+                    galley,
+                    origin,
+                    viewport,
+                    char_width,
+                    colors.white_space(),
+                ));
+                over.extend(label_shapes(
+                    &ctx, model, text, galley, origin, viewport, &font, char_width, &colors,
+                ));
+                ui.painter().extend(over);
                 // The widget draws the primary caret; the extra ones are drawn here, over the text.
                 for extra in &model.extra_selections {
                     let caret = galley
@@ -1016,6 +1045,11 @@ fn paint_gutter(
     let buttons = model.fold_buttons.as_deref().unwrap_or_default();
     let gutter_hovered = ui.rect_contains_pointer(gutter);
     let caret_line = line_col(text, selection.head).0;
+    // The model's caret lines, with the primary caret's as the widget has it now.
+    let mut caret_lines = model.caret_lines.clone();
+    if model.extra_selections.is_empty() {
+        caret_lines = vec![caret_line];
+    }
     let mut line = 0;
     let mut starts_line = true;
     for row in &galley.rows {
@@ -1051,13 +1085,31 @@ fn paint_gutter(
                 }
             }
         }
+        let on_caret_line = caret_lines.binary_search(&line).is_ok();
+        // `highlight_gutter`: every row of a caret line, as Sublime 4215 draws it.
+        if model.highlight_gutter && on_caret_line && shown && y + row_height >= viewport.top() {
+            painter.rect_filled(
+                Rect::from_min_size(
+                    egui::pos2(gutter.left(), y),
+                    Vec2::new(gutter.width(), row.rect.height()),
+                ),
+                0.0,
+                colors.line_highlight,
+            );
+        }
         if model.line_numbers && starts_line && shown && y + row_height >= viewport.top() {
+            // Relative numbers count from the caret's line, which shows its own.
+            let number = if model.relative_line_numbers && line != caret_line {
+                line.abs_diff(caret_line)
+            } else {
+                line + 1
+            };
             painter.text(
                 egui::pos2(gutter.right() - char_width * 1.5 - fold_column, y),
                 Align2::RIGHT_TOP,
-                (line + 1).to_string(),
+                number.to_string(),
                 font.clone(),
-                if line == caret_line {
+                if model.highlight_line_number && on_caret_line {
                     colors.foreground
                 } else {
                     colors.gutter_foreground
@@ -1170,6 +1222,287 @@ fn make_room_for_phantoms(
             job.sections[section].format.line_height = Some(row_height + height);
         }
     }
+}
+
+/// The labels control characters and Unicode white space are drawn as (`<0x07>`, `<NBSP>`), as
+/// Sublime draws them: the char itself takes no room and the label takes its place.
+fn labels(text: &str, model: &EditorViewModel) -> Vec<(usize, String)> {
+    let (style, unicode) = model.control_characters;
+    white_space::control_labels(text, style, unicode)
+}
+
+/// The width of a label box.
+fn label_width(label: &str, char_width: f32) -> f32 {
+    label.chars().count() as f32 * char_width * LABEL_SCALE + char_width * 0.6
+}
+
+/// Labels are drawn in a smaller font.
+const LABEL_SCALE: f32 = 0.85;
+
+/// Room for the labels: each labelled char gets a tiny transparent font and the char after it
+/// moves aside by the label's width (a label at the very end of the text gets no room).
+fn make_room_for_labels(
+    job: &mut egui::text::LayoutJob,
+    text: &str,
+    model: &EditorViewModel,
+    char_width: f32,
+) {
+    for (point, label) in labels(text, model) {
+        let byte = char_to_byte(text, point);
+        let Some(section) = isolate(job, byte, true) else {
+            continue;
+        };
+        let format = &mut job.sections[section].format;
+        format.font_id.size = 1.0;
+        format.color = Color32::TRANSPARENT;
+        let next = byte + text[byte..].chars().next().map_or(0, char::len_utf8);
+        if next < text.len() {
+            if let Some(after) = isolate(job, next, false) {
+                job.sections[after].leading_space += label_width(&label, char_width);
+            }
+        }
+    }
+}
+
+/// The labels' boxes and texts, in the room `make_room_for_labels` made.
+#[allow(clippy::too_many_arguments)]
+fn label_shapes(
+    ctx: &egui::Context,
+    model: &EditorViewModel,
+    text: &str,
+    galley: &egui::Galley,
+    origin: egui::Pos2,
+    viewport: Rect,
+    font: &FontId,
+    char_width: f32,
+    colors: &Colors,
+) -> Vec<Shape> {
+    let visible = visible_chars(galley, origin, viewport);
+    let small = FontId::new(font.size * LABEL_SCALE, font.family.clone());
+    let mut shapes = Vec::new();
+    let from = char_to_byte(text, visible.start);
+    let to = char_to_byte(text, visible.end + 1);
+    for (offset, label) in labels(&text[from..to], model) {
+        let point = visible.start + offset;
+        let at = galley
+            .pos_from_ccursor(CCursor::new(point))
+            .translate(origin.to_vec2());
+        let width = label_width(&label, char_width);
+        let rect = Rect::from_min_max(
+            egui::pos2(at.left() + 1.0, at.top() + 2.0),
+            egui::pos2(at.left() + width - 1.0, at.bottom() - 2.0),
+        );
+        shapes.push(Shape::rect_stroke(
+            rect,
+            3.0,
+            Stroke::new(1.0_f32, colors.guide),
+            egui::StrokeKind::Inside,
+        ));
+        shapes.push(ctx.fonts(|f| {
+            Shape::text(
+                f,
+                rect.center(),
+                Align2::CENTER_CENTER,
+                &label,
+                small.clone(),
+                colors.gutter_foreground,
+            )
+        }));
+    }
+    shapes
+}
+
+/// The marks of the spaces (a dot) and tabs (a line to the tab's end) `draw_white_space` draws.
+fn white_space_shapes(
+    model: &EditorViewModel,
+    text: &str,
+    galley: &egui::Galley,
+    origin: egui::Pos2,
+    viewport: Rect,
+    char_width: f32,
+    color: Color32,
+) -> Vec<Shape> {
+    let visible = visible_chars(galley, origin, viewport);
+    let mut shapes = Vec::new();
+    let mut chars = text.char_indices().enumerate().peekable();
+    for &point in &model.white_space {
+        if !visible.contains(&point) {
+            continue;
+        }
+        let Some((_, (_, c))) = chars.find(|&(i, _)| i == point) else {
+            break;
+        };
+        let at = galley
+            .pos_from_ccursor(CCursor::new(point))
+            .translate(origin.to_vec2());
+        let end = galley
+            .pos_from_ccursor(CCursor::new(point + 1))
+            .translate(origin.to_vec2());
+        // The char's end, unless the row wraps right after it.
+        let right = if (end.top() - at.top()).abs() < 1.0 {
+            end.left()
+        } else {
+            at.left() + char_width
+        };
+        let y = at.center().y;
+        match c {
+            '\t' => shapes.push(Shape::line_segment(
+                [
+                    egui::pos2(at.left() + char_width * 0.25, y),
+                    egui::pos2(right - char_width * 0.15, y),
+                ],
+                Stroke::new(1.0_f32, color),
+            )),
+            ' ' => shapes.push(Shape::circle_filled(
+                egui::pos2((at.left() + right) / 2.0, y),
+                1.2,
+                color,
+            )),
+            _ => {}
+        }
+    }
+    shapes
+}
+
+/// The indentation guides: at their column on their line, from its top to its bottom (all its
+/// rows when it wraps), stippled unless `solid`, the active ones in `active_guide`'s color.
+#[allow(clippy::too_many_arguments)]
+fn indent_guide_shapes(
+    model: &EditorViewModel,
+    text: &str,
+    galley: &egui::Galley,
+    origin: egui::Pos2,
+    viewport: Rect,
+    char_width: f32,
+    row_height: f32,
+    colors: &Colors,
+) -> Vec<Shape> {
+    let Some(last_line) = model.indent_guides.last().map(|g| g.line) else {
+        return Vec::new();
+    };
+    // Each line's first char and its length, up to the last line with a guide.
+    let mut lines = Vec::new();
+    let mut start = 0;
+    for line in text.split('\n').take(last_line + 1) {
+        let len = line.chars().count();
+        lines.push((start, line));
+        start += len + 1;
+    }
+    let mut shapes = Vec::new();
+    for guide in &model.indent_guides {
+        let Some(&(start, line)) = lines.get(guide.line) else {
+            continue;
+        };
+        let top = galley
+            .pos_from_ccursor(CCursor::new(start))
+            .translate(origin.to_vec2());
+        let line_len = line.chars().count();
+        let bottom = galley
+            .pos_from_ccursor(CCursor::new(start + line_len))
+            .translate(origin.to_vec2());
+        // A folded line has no height.
+        if top.height() < row_height * 0.5 || bottom.bottom() < viewport.top() {
+            continue;
+        }
+        if top.top() > viewport.bottom() {
+            break;
+        }
+        // The char where the line's leading white space reaches the guide's column.
+        let mut column = 0;
+        let mut x = None;
+        for (i, c) in line.chars().enumerate() {
+            if column >= guide.column {
+                x = Some(
+                    galley
+                        .pos_from_ccursor(CCursor::new(start + i))
+                        .translate(origin.to_vec2())
+                        .left(),
+                );
+                break;
+            }
+            match c {
+                ' ' => column += 1,
+                '\t' => column = (column / model.tab_size + 1) * model.tab_size,
+                _ => break,
+            }
+        }
+        let x = x.unwrap_or_else(|| top.left() + guide.column as f32 * char_width)
+            + char_width * 0.2;
+        let color = if guide.active {
+            colors.active_guide
+        } else {
+            colors.guide
+        };
+        let dash = if model.solid_guides { None } else { Some((1.0, 1.0)) };
+        shapes.extend(vertical_line(
+            ui_pixels(x),
+            top.top(),
+            bottom.bottom(),
+            1.0,
+            dash,
+            color,
+        ));
+    }
+    shapes
+}
+
+/// `x` on a pixel's edge, so a line one pixel wide is not spread over two.
+fn ui_pixels(x: f32) -> f32 {
+    x.round()
+}
+
+/// A vertical line from `top` to `bottom`, solid or in dashes (`on`, `off` pixels) drawn as
+/// rectangles: egui's `dashed_line` fades dashes of a pixel or two away.
+fn vertical_line(
+    x: f32,
+    top: f32,
+    bottom: f32,
+    width: f32,
+    dash: Option<(f32, f32)>,
+    color: Color32,
+) -> Vec<Shape> {
+    // A mesh: its rectangles are not anti-aliased, so a dot of one pixel stays one.
+    let mut mesh = egui::epaint::Mesh::default();
+    let mut rect = |from: f32, to: f32| {
+        mesh.add_colored_rect(
+            Rect::from_min_max(egui::pos2(x, from), egui::pos2(x + width, to)),
+            color,
+        )
+    };
+    match dash {
+        None => rect(top, bottom),
+        Some((on, off)) => {
+            // Dashes start on multiples of their period, so those of lines one under the other
+            // line up.
+            let mut y = (top / (on + off)).floor() * (on + off);
+            while y < bottom {
+                let (from, to) = (y.max(top), (y + on).min(bottom));
+                if to > from {
+                    rect(from, to);
+                }
+                y += on + off;
+            }
+        }
+    }
+    vec![Shape::mesh(mesh)]
+}
+
+/// A ruler, as `ruler_style` and `ruler_width` say: dots, dashes or a solid line.
+fn ruler_shapes(ruler: &RulerViewModel, x: f32, viewport: Rect, color: Color32) -> Vec<Shape> {
+    let width = ruler.width.round().max(1.0);
+    let dash = match ruler.style {
+        RulerStyle::Solid => None,
+        RulerStyle::Dotted => Some((width, width)),
+        RulerStyle::Stippled => Some((width * 3.0, width * 2.0)),
+    };
+    vertical_line(
+        ui_pixels(x),
+        viewport.top(),
+        viewport.bottom(),
+        width,
+        dash,
+        color,
+    )
 }
 
 /// Columns the "…" marker of a fold takes.
@@ -1765,6 +2098,7 @@ struct Colors {
     gutter: Color32,
     gutter_foreground: Color32,
     guide: Color32,
+    active_guide: Color32,
     find_highlight: Color32,
     minimap_border: Option<Color32>,
 }
@@ -1797,6 +2131,10 @@ impl Colors {
                 .guide
                 .map(to_color32)
                 .unwrap_or_else(|| foreground.gamma_multiply(0.15)),
+            active_guide: s
+                .active_guide
+                .map(to_color32)
+                .unwrap_or_else(|| foreground.gamma_multiply(0.4)),
             find_highlight: s
                 .find_highlight
                 .map(to_color32)
@@ -1804,6 +2142,27 @@ impl Colors {
                 .gamma_multiply(0.45),
             minimap_border: s.minimap_border.map(to_color32),
         }
+    }
+
+    /// `inactive_sheet_dimming`: Sublime 4215's default theme moves the background of a view
+    /// without the focus towards its tab bar's color; with Mariana that is 5% towards white
+    /// (#303841 becomes #3a424a). Here a dark background lightens 5% and a light one darkens.
+    fn dimmed(mut self) -> Self {
+        let light = |c: Color32| 0.299 * c.r() as f32 + 0.587 * c.g() as f32 + 0.114 * c.b() as f32;
+        let towards = if light(self.background) < 128.0 {
+            Color32::WHITE
+        } else {
+            Color32::BLACK
+        };
+        let dim = |color: Color32| blend(color, towards, 0.05);
+        self.background = dim(self.background);
+        self.gutter = dim(self.gutter);
+        self
+    }
+
+    /// Spaces and tabs `draw_white_space` draws: as faint as the guides, a little stronger.
+    fn white_space(&self) -> Color32 {
+        blend(self.background, self.foreground, 0.3)
     }
 }
 
