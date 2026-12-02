@@ -12,7 +12,7 @@ against the controllers) or a command class in `assets/python`; a setting, when 
 (by hand: `theme` and `margin` match other things and are not read; `auto_match_enabled` is read by the keymaps'
 contexts). The first count, on 2026-10-26 by a looser method, was 88 / 287 commands and 17 / 200 settings.
 
-Totals: **181 / 285** commands handled, **58 / 200** settings read (on 2026-11-30, before the encodings: 178 and 50).
+Totals: **181 / 285** commands handled, **62 / 200** settings read (on 2026-12-02; on 2026-11-30, before the encodings: 178 and 50).
 
 "Native" = built into `sublime_text.exe` (`docs/sublime-native-commands.md`); "Python" = a command of Sublime's
 `Default` package, to port as a Rust use case (Sublime's `Default` is not loaded as a plugin).
@@ -27,7 +27,9 @@ groups), the tab commands (`close_*_by_index`, `close_unmodified*`, `close_delet
 `close_unselected`, `focus_by_index`, `select_last_tab`, multi-selected tabs, `toggle_tabs`), the find panel's toggles,
 Find in Files (results in a tab, side by side), snippet fields, `paste_from_history`, the side bar's commands, recent
 files and folders, `toggle_minimap`, `toggle_menu`, `open_url`, build systems, completions, plugins and Package Control,
-and the encodings (`set_encoding`, `reopen` and `save` with an encoding, `detect_indentation`, the status bar's menus).
+and the encodings (`set_encoding`, `reopen` and `save` with an encoding, `detect_indentation`, the status bar's menus);
+since 2026-12-02 the status bar's selection description and the window title (`show_line_column`,
+`selection_description_column_type`, `show_full_path`, `show_rel_path`).
 
 ## Commands, grouped by feature
 
@@ -64,8 +66,9 @@ and the encodings (`set_encoding`, `reopen` and `save` with an encoding, `detect
   `relative_line_numbers`, `highlight_line_number`, `highlight_gutter`, `ruler_style`, `ruler_width`, `margin`,
   `draw_centered`, `fold_style`, `inactive_sheet_dimming`, `scroll_context_lines`, `scroll_speed`,
   `minimap_horizontal_scrolling`, `hide_pointer_while_typing`.
-- Status bar (roadmap 4; `show_encoding`, `show_line_endings`, `show_syntax` and `show_indentation` done 2026-12-01): `show_line_column`,
-  `selection_description_column_type`, `show_full_path`, `show_rel_path`.
+- Status bar and title (roadmap 4): none left (`show_encoding`, `show_line_endings`, `show_syntax` and
+  `show_indentation` done 2026-12-01; `show_line_column`, `selection_description_column_type`, `show_full_path` and
+  `show_rel_path` 2026-12-02).
 - Editing: `smart_indent`, `auto_close_tags`, `shift_tab_unindent`, `indent_to_bracket`, `use_tab_stops`,
   `trim_automatic_white_space`, `drag_text`, `ignored_snippets`.
 - Find: `find_selected_text`, `close_find_after_replace_all`, `find_in_files_max_result_size`, `use_find_clipboard`,

@@ -158,7 +158,7 @@ Keep Clean Architecture names: Entities, Use Cases, Controllers, Presenters, Vie
   (`check_installed_packages`); `install_package_control` downloads Package Control there with `curl`.
 
 ## Pending work (read before starting new features)
-- `docs/roadmap.md` — what to do next, in order (multiple cursors, the find panel toggles, multi-selected tabs and encodings done; display settings next, in five phases).
+- `docs/roadmap.md` — what to do next, in order (multiple cursors, the find panel toggles, multi-selected tabs and encodings done; display settings next, in five phases: phase 1, the status bar and the title, done 2026-12-02).
 - `docs/plugins.md` — Python plugins: phases A, B and C done; phase B's core (call ids, timers, view events, quick / input panels,
   dialogs, resources, scratch views, output panels and their results, build systems, the input panel's view, statuses
   and regions drawn, query_context, command hooks, input handlers, command metadata, projects); clones, windows,

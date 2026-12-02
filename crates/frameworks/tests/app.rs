@@ -772,7 +772,8 @@ fn indentation_and_line_endings_as_drawn() {
     std::fs::write(&old, "one\rtwo\rthree\r").unwrap();
     // Sublime hides the line endings and the encoding by default.
     std::fs::write(
-        data.path().join("Packages/User/Preferences.sublime-settings"),
+        data.path()
+            .join("Packages/User/Preferences.sublime-settings"),
         r#"{ "show_line_endings": true, "show_encoding": true }"#,
     )
     .unwrap();
@@ -811,4 +812,33 @@ fn indentation_and_line_endings_as_drawn() {
     checks.key(Modifiers::NONE, Key::Escape);
     checks.click(1225.0, 848.0);
     checks.shot("i10_encoding_menu");
+}
+
+#[test]
+#[ignore = "draws the window with a GPU; run by hand and look at target/tmp/gui-checks"]
+fn selection_description_as_drawn() {
+    let data = tempfile::tempdir().unwrap();
+    let files = tempfile::tempdir().unwrap();
+    write_profile(data.path());
+    let text = files.path().join("tabs.txt");
+    std::fs::write(&text, "\tab\tcd\nline two\nthree\n").unwrap();
+    let mut checks = start(data.path(), vec![text]);
+    // A caret after the tab and "a": virtual column 6 (the tab reaches column 5), Sublime's
+    // "Line 1, Column 6".
+    checks.click(500.0, 70.0);
+    checks.key(Modifiers::COMMAND, Key::Home);
+    checks.key(Modifiers::NONE, Key::ArrowRight);
+    checks.key(Modifiers::NONE, Key::ArrowRight);
+    checks.shot("s01_line_and_virtual_column");
+    // One selection: only its size, "3 characters selected".
+    for _ in 0..3 {
+        checks.key(Modifiers::SHIFT, Key::ArrowRight);
+    }
+    checks.shot("s02_characters_selected");
+    // Over two lines: "2 lines, 10 characters selected".
+    checks.key(Modifiers::SHIFT, Key::ArrowDown);
+    checks.shot("s03_lines_and_characters_selected");
+    // Split into lines (Ctrl+Shift+L, Cmd+Shift+L): "2 selection regions".
+    checks.key(Modifiers::COMMAND | Modifiers::SHIFT, Key::L);
+    checks.shot("s04_selection_regions");
 }

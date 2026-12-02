@@ -1,8 +1,8 @@
-# Roadmap: what to do next (2026-11-27)
+# Roadmap: what to do next (2026-12-02)
 
 Plugins and Package Control are done (`docs/plugins.md`: phases A, B and C). This is the order the rest of the
 pending work should go in, most visible in daily use first. The full list of missing commands and settings is
-`docs/sublime-gap-analysis.md` (counted again on 2026-11-30: 176 / 285 commands, 50 / 200 settings); check `docs/sublime-native-commands.md` for a command's arguments before writing it,
+`docs/sublime-gap-analysis.md` (counted again on 2026-12-02: 181 / 285 commands, 62 / 200 settings); check `docs/sublime-native-commands.md` for a command's arguments before writing it,
 and ask Sublime itself where it documents nothing (`docs/plugins.md`, "Checking against Sublime itself").
 
 ## 1. Multiple cursors (done, 2026-11-24)
@@ -158,7 +158,7 @@ plugin cannot cause, so the probe could not tell toggle time from panel opening)
 `default_encoding`, `fallback_encoding`, `set_encoding`, `reopen {encoding}`, `detect_indentation`: about files
 opening and saving right, not only comfort. Before, a file was UTF-8, UTF-8 with BOM or else ISO 8859-1, and one with a
 null byte in its first 8 KB did not open ("looks like a binary file"), so UTF-16 files did not open at all. Done in
-three phases (2026-11-30), each a commit of its own, on `docs/update-gap-analysis`:
+three phases (2026-11-30), each a commit of its own (released in 0.1.13.1-alpha):
 
 - [x] **Phase 1 — Reading and saving** (2026-11-30; `entities::encoding`, `Document::from_bytes` / `to_bytes`):
   - Sublime's encodings by its names (`view.encoding()`, the menus' `encoding` arguments, ignoring case): UTF-8 and
@@ -239,8 +239,26 @@ lines' rows and the plugins' geometry (`entities/src/view_geometry.rs`) depend o
 each a commit of its own; before each, check its settings' defaults and behavior against Sublime 4215 (a portable
 copy with a probe plugin, "Checking against Sublime itself" in `docs/plugins.md`), and extend the GUI script.
 
-- [ ] **Phase 1 — Status bar and window title** (presenters only): `show_line_column` (and its `compact` value),
-  `selection_description_column_type` (virtual columns or chars), `show_full_path` and `show_rel_path` (the title).
+- [x] **Phase 1 — Status bar and window title** (2026-12-02; presenters only: `presenters::status_bar`,
+  `presenters::window`). Checked against Sublime 4215 (a portable copy with a probe plugin setting selections and
+  settings, the status bar captured from the screen and the title read from the window; a status bar refreshes on a
+  settings change, not on a plugin's selection, so the probe touched a view setting after each step):
+  - The selection description: several selections (carets too) are "2 selection regions"; one selection only "3
+    characters selected", with "2 lines, " before it when it spans lines (a selection ending at a line's start counts
+    that line); a caret "Line 1, Column 6". It used to be "Line 1, Column 4; 3 characters selected" for any selection.
+  - `show_line_column` (`"enabled"`, the default, or `true`; `"compact"`: "1, 6"; `false`, `"disabled"` or any
+    other value: nothing) only changes a caret's position; selections are described whatever it says.
+  - `selection_description_column_type`: `"virtual"` (default) takes a tab to the next tab stop
+    (`text::line_virtual_col`); anything else counts chars. An emoji or a wide char is one column either way.
+  - The title is `<file>[ •] [(<project>)] - CodeLibre Text`: `show_full_path` (default true, false on macOS) the
+    path or the name; `show_rel_path` the path from the folder holding the file, with `/`, after the folder's name
+    when the window has several (`proj2/deep/b.txt`), else `show_full_path` says. `•` also on any untitled view that
+    is not scratch (Sublime marks an empty one). The project file's name, or the folders' names (their `name` in the
+    project data, else their own) separated by commas. `set_project_data` used to drop the folders' `name` and
+    other keys (`Project::set_folder_paths` keeps the entries of folders that stay).
+  - Not checked: a file inside two nested folders with `show_rel_path` (Sublime showed the full path, but it may have
+    been before the side bar read the folders, as it did for a file in a folder just added).
+  GUI script: `selection_description_as_drawn` (the title is the system's, not drawn by egui).
 - [ ] **Phase 2 — Painting without changing the layout** (`views/editor_view.rs`, settings into `EditorViewModel`):
   `draw_white_space` (`selection` / `all` / `none` and its list form), `draw_unicode_white_space`,
   `control_character_style`, `draw_indent_guides` and `indent_guide_options` (normal / active guides),

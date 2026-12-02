@@ -39,6 +39,20 @@ fn line_col_is_zero_based() {
     assert_eq!(line_col("ñ\nñx", 4), (1, 2));
 }
 
+/// Sublime 4215's status bar on `\tab\tcd` / `line 😀x 中yz` (probe plugin, 2026-12-02): a tab goes
+/// to the next tab stop; an emoji or a wide char is one column.
+#[test]
+fn line_virtual_col_takes_tabs_to_the_next_tab_stop() {
+    let text = "\tab\tcd\nline 😀x 中yz";
+    assert_eq!(line_virtual_col(text, 0, 4), (0, 0));
+    assert_eq!(line_virtual_col(text, 2, 4), (0, 5));
+    assert_eq!(line_virtual_col(text, 4, 4), (0, 8));
+    assert_eq!(line_virtual_col(text, 4, 2), (0, 6));
+    assert_eq!(line_virtual_col(text, 13, 4), (1, 6));
+    assert_eq!(line_virtual_col(text, 16, 4), (1, 9));
+    assert_eq!(line_virtual_col(text, 2, 0), (0, 2));
+}
+
 #[test]
 fn line_to_char_finds_line_starts_and_clamps() {
     let text = "ab\ncd\nef";

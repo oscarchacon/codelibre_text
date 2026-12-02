@@ -137,6 +137,26 @@
 	// Display syntax in the status bar
 	"show_syntax": true,
 
+	// Show Line, Column in the status bar in full length, compact or completely
+	// hidden. Valid values are "enabled", "compact" and "disabled"
+	"show_line_column": "enabled",
+
+	// Controls what type of columns selection description ("Line X, Column Y"
+	// in the status bar) uses:
+	// - "virtual": Count virtual columns. Tabs count as their width in spaces.
+	// - "real": Count real columns. Tabs count as one column.
+	"selection_description_column_type": "virtual",
+
+	// Show the full path to files in the title bar. On Mac, this value is
+	// overridden in the platform specific settings, with a default value of
+	// false.
+	"show_full_path": true,
+
+	// Show the relative path to files in the title bar. This overrides
+	// show_full_path for files that are listed in the sidebar, however
+	// show_full_path is still used for other files.
+	"show_rel_path": false,
+
 	// Hidden from the side bar and Goto Anything, and not searched by Find in Files
 	"folder_exclude_patterns": [".git", ".svn", ".hg", "CVS", "node_modules", "target", "__pycache__"],
 	"file_exclude_patterns": ["*.pyc", "*.pyo", "*.exe", "*.dll", "*.obj", "*.o", "*.a", "*.lib", "*.so", "*.dylib", "*.ncb", "*.sdf", "*.suo", "*.pdb", "*.idb", ".DS_Store"],

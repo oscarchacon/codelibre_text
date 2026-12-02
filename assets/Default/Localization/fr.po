@@ -841,6 +841,16 @@ msgid_plural "{count} characters selected"
 msgstr[0] "{count} caractère sélectionné"
 msgstr[1] "{count} caractères sélectionnés"
 
+msgid "{count} selection region"
+msgid_plural "{count} selection regions"
+msgstr[0] "{count} région sélectionnée"
+msgstr[1] "{count} régions sélectionnées"
+
+msgid "{lines} lines, {count} character selected"
+msgid_plural "{lines} lines, {count} characters selected"
+msgstr[0] "{lines} lignes, {count} caractère sélectionné"
+msgstr[1] "{lines} lignes, {count} caractères sélectionnés"
+
 #: crates/interface_adapters/src/presenters/status_bar.rs
 msgid "Spaces: {size}"
 msgstr "Espaces : {size}"
