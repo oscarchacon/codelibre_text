@@ -296,6 +296,8 @@ pub struct EditorViewModel {
     pub word_wrap: bool,
     pub line_numbers: bool,
     pub highlight_line: bool,
+    /// How the carets are drawn: `caret_style`, `caret_extra_width`, `_top`, `_bottom`.
+    pub caret: CaretViewModel,
     /// The lines (0-based) of every selection's caret: highlighted as these settings say.
     pub caret_lines: Vec<usize>,
     /// `highlight_gutter`: the gutter of the caret lines gets the line highlight color.
@@ -321,6 +323,13 @@ pub struct EditorViewModel {
     pub solid_guides: bool,
     /// `inactive_sheet_dimming` on a view whose group does not have the focus.
     pub dimmed: bool,
+    /// `match_brackets`: the brackets the caret is next to or inside (`content`), underlined.
+    pub matched_brackets: Option<entities::matching::BracketPair>,
+    /// `match_tags`: the names of the tags the caret is in (or of the element around an empty
+    /// one) and of the tags they match.
+    pub matched_tags: Option<entities::matching::TagPair>,
+    /// `match_selection`: the other occurrences of the selected word (chars), outlined.
+    pub selection_matches: Vec<Range<usize>>,
     /// Enter is handled by the `auto_indent` text command instead of the widget.
     pub auto_indent: bool,
     /// Byte ranges to highlight (find panel matches).
@@ -517,4 +526,41 @@ pub struct AboutViewModel {
     pub version: &'static str,
     pub packages: String,
     pub sublime_packages: Option<String>,
+}
+
+/// How `caret_style` makes the carets blink (Sublime 4215, measured on Windows: half periods of
+/// 530 ms, the system's caret blink time).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CaretBlink {
+    /// `solid` (the default) and `wide`: always shown.
+    #[default]
+    Solid,
+    /// `blink`: on and off.
+    Blink,
+    /// `smooth`: on and off, fading quickly at each change.
+    Smooth,
+    /// `phase`: fading in and out all the time.
+    Phase,
+}
+
+/// The carets' shape and blinking, from the view's settings.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CaretViewModel {
+    pub blink: CaretBlink,
+    /// Pixels wide: 1 + `caret_extra_width`, one more with `caret_style: "wide"`.
+    pub width: f32,
+    /// `caret_extra_top` / `caret_extra_bottom`: pixels past the row's top and bottom.
+    pub extra_top: f32,
+    pub extra_bottom: f32,
+}
+
+impl Default for CaretViewModel {
+    fn default() -> Self {
+        Self {
+            blink: CaretBlink::Solid,
+            width: 2.0,
+            extra_top: 4.0,
+            extra_bottom: 4.0,
+        }
+    }
 }

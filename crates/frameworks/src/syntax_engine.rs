@@ -21,7 +21,7 @@ use interface_adapters::gateways::{builtin_resources, package_files};
 use serde_json::{Map, Value};
 use syntect::highlighting::{
     Color, FontStyle, HighlightState, Highlighter, RangedHighlightIterator, ScopeSelectors, Style,
-    StyleModifier, Theme, ThemeItem, ThemeSet, ThemeSettings,
+    StyleModifier, Theme, ThemeItem, ThemeSet, ThemeSettings, UnderlineOption,
 };
 use syntect::parsing::{
     ParseState, Scope, ScopeStack, SyntaxDefinition, SyntaxReference, SyntaxSet,
@@ -945,6 +945,13 @@ fn to_syntect_color(c: Rgba) -> Color {
 /// Converts a `.sublime-color-scheme` into a syntect theme.
 fn to_syntect_theme(scheme: &ColorSchemeDefinition) -> Theme {
     let global = |name: &str| scheme.globals.get(name).copied().map(to_syntect_color);
+    let option = |name: &str| {
+        scheme
+            .options
+            .get(name)
+            .map(String::as_str)
+            .map(underline_option)
+    };
     let settings = ThemeSettings {
         foreground: global("foreground"),
         background: global("background"),
@@ -957,6 +964,9 @@ fn to_syntect_theme(scheme: &ColorSchemeDefinition) -> Theme {
         brackets_foreground: global("brackets_foreground"),
         brackets_background: global("brackets_background"),
         tags_foreground: global("tags_foreground"),
+        brackets_options: option("brackets_options"),
+        bracket_contents_options: option("bracket_contents_options"),
+        tags_options: option("tags_options"),
         selection: global("selection"),
         selection_foreground: global("selection_foreground"),
         selection_border: global("selection_border"),
@@ -1117,4 +1127,20 @@ fn file_stem(path: &Path) -> String {
         .and_then(|s| s.to_str())
         .unwrap_or_default()
         .to_string()
+}
+
+/// A scheme's `*_options` (`underline`, `stippled_underline`, `squiggly_underline`, or words that
+/// change the text: `foreground`, `bold`, `italic`, `glow`) as syntect keeps them: an underline,
+/// or `None` for the others (the view colors the text instead).
+fn underline_option(words: &str) -> UnderlineOption {
+    let has = |word: &str| words.split_whitespace().any(|w| w == word);
+    if has("squiggly_underline") {
+        UnderlineOption::SquigglyUnderline
+    } else if has("stippled_underline") {
+        UnderlineOption::StippledUnderline
+    } else if has("underline") {
+        UnderlineOption::Underline
+    } else {
+        UnderlineOption::None
+    }
 }

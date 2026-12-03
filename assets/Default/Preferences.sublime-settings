@@ -63,8 +63,8 @@
 	//   so nothing folds but selections)
 	"fold_style": "auto",
 
-	// Highlight the line the caret is on
-	"highlight_line": true,
+	// If enabled, will highlight any line with a caret (an empty selection)
+	"highlight_line": false,
 
 	// If enabled, will highlight the gutter for any line with a caret
 	"highlight_gutter": true,
@@ -73,9 +73,43 @@
 	// with a caret
 	"highlight_line_number": true,
 
+	// Valid values are "smooth", "phase", "blink" and "solid". Previous
+	// versions of Sublime Text used "smooth" by default.
+	"caret_style": "solid",
+
+	// These settings control the size of the caret
+	"caret_extra_top": 4,
+	"caret_extra_bottom": 4,
+	"caret_extra_width": 1,
+
 	// relative_line_numbers will draw each line number as the distance from
 	// the current line
 	"relative_line_numbers": false,
+
+	// Set to false to disable underlining the brackets surrounding the caret
+	"match_brackets": true,
+
+	// Set to false if you'd rather only highlight the brackets when the caret is
+	// next to one
+	"match_brackets_content": true,
+
+	// Set to false to not highlight square brackets. This only takes effect if
+	// match_brackets is true
+	"match_brackets_square": true,
+
+	// Set to false to not highlight curly brackets. This only takes effect if
+	// match_brackets is true
+	"match_brackets_braces": true,
+
+	// Set to false to not highlight angle brackets. This only takes effect if
+	// match_brackets is true
+	"match_brackets_angle": false,
+
+	// Enable visualization of the matching tag in HTML and XML
+	"match_tags": true,
+
+	// Highlights other occurrences of the currently selected text
+	"match_selection": true,
 
 	// Columns in which to display vertical rulers. Each entry may also be a
 	// list of the column, the ruler style and optionally the ruler width, for

@@ -56,6 +56,7 @@ pub mod help;
 pub mod html_export;
 pub mod jump_history;
 pub mod localization;
+pub mod matching;
 pub mod output_panels;
 pub mod packages;
 pub mod plugin_api;

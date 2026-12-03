@@ -2,12 +2,12 @@ use entities::command::Command;
 use entities::document::{Document, DocumentId, RegionSet, SheetKind};
 use entities::folding::fold_headers;
 use entities::indent_guides::{indent_guides, Guide, GuideOptions};
+use entities::minihtml;
 use entities::settings::Settings;
+use entities::text::line_col;
 use entities::white_space::{
     drawn_white_space, ControlStyle, UnicodeWhiteSpace, WhiteSpaceOptions,
 };
-use entities::minihtml;
-use entities::text::line_col;
 use serde_json::{json, Value};
 use std::ops::Range;
 use use_cases::documents::image_source;
@@ -16,9 +16,10 @@ use use_cases::plugin_popups::{HIDE_ON_MOUSE_MOVE, HIDE_ON_MOUSE_MOVE_AWAY};
 use use_cases::Editor;
 
 use crate::view_models::{
-    AnnotationViewModel, AutoCompleteViewModel, CompletionViewModel, EditorViewModel,
-    FoldButtonViewModel, HtmlViewModel, MinimapViewModel, PhantomLayout, PhantomViewModel,
-    PopupViewModel, RegionViewModel, RulerStyle, RulerViewModel, SheetViewModel, Underline,
+    AnnotationViewModel, AutoCompleteViewModel, CaretBlink, CaretViewModel, CompletionViewModel,
+    EditorViewModel, FoldButtonViewModel, HtmlViewModel, MinimapViewModel, PhantomLayout,
+    PhantomViewModel, PopupViewModel, RegionViewModel, RulerStyle, RulerViewModel, SheetViewModel,
+    Underline,
 };
 use crate::view_state::ViewState;
 
@@ -73,6 +74,10 @@ pub fn present_document(
         editor.find_matches()
     } else {
         Vec::new()
+    };
+    let marks = {
+        let id = editor.state().documents.get(index)?.id;
+        editor.view_marks(id)
     };
     let color_scheme = editor.color_scheme_name();
     let doc = editor.state().documents.get(index)?;
@@ -138,7 +143,8 @@ pub fn present_document(
         tab_size: settings.usize("tab_size", 4).max(1),
         word_wrap: settings.get("word_wrap") == Some(&Value::Bool(true)),
         line_numbers: settings.bool("line_numbers", true),
-        highlight_line: settings.bool("highlight_line", true),
+        highlight_line: settings.bool("highlight_line", false),
+        caret: present_caret(&settings),
         caret_lines: caret_lines(doc),
         highlight_gutter: settings.bool("highlight_gutter", true),
         highlight_line_number: settings.bool("highlight_line_number", true),
@@ -157,6 +163,9 @@ pub fn present_document(
         )
         .solid,
         dimmed: !active && settings.bool("inactive_sheet_dimming", true),
+        matched_brackets: marks.brackets,
+        matched_tags: marks.tags,
+        selection_matches: marks.selection_matches,
         auto_indent: settings.bool("auto_indent", true),
         find_matches,
         regions: doc
@@ -358,8 +367,28 @@ fn caret_lines(doc: &Document) -> Vec<usize> {
 
 /// `rulers`: each a column or `[column, style, width]`, the rest from `ruler_style` and
 /// `ruler_width` (Sublime 4215: "dotted" and 1 by default).
+/// `caret_style` (`smooth`, `phase`, `blink`, `solid`, `wide`; anything else is solid) and the
+/// caret's extra pixels, as Sublime 4215 draws them (1 + `caret_extra_width` wide, `wide` one more).
+fn present_caret(settings: &Settings) -> CaretViewModel {
+    let style = settings.str("caret_style").unwrap_or("solid");
+    let blink = match style {
+        "blink" => CaretBlink::Blink,
+        "smooth" => CaretBlink::Smooth,
+        "phase" => CaretBlink::Phase,
+        _ => CaretBlink::Solid,
+    };
+    let extra = |key: &str, default: f32| settings.f32(key, default).clamp(0.0, 100.0);
+    CaretViewModel {
+        blink,
+        width: 1.0 + extra("caret_extra_width", 1.0) + f32::from(u8::from(style == "wide")),
+        extra_top: extra("caret_extra_top", 4.0),
+        extra_bottom: extra("caret_extra_bottom", 4.0),
+    }
+}
+
 fn present_rulers(settings: &Settings) -> Vec<RulerViewModel> {
-    let style_of = |value: Option<&Value>, default: RulerStyle| match value.and_then(Value::as_str) {
+    let style_of = |value: Option<&Value>, default: RulerStyle| match value.and_then(Value::as_str)
+    {
         Some("dotted") => RulerStyle::Dotted,
         Some("stippled") => RulerStyle::Stippled,
         Some("solid") => RulerStyle::Solid,

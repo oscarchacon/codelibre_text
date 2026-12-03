@@ -162,3 +162,21 @@ fn comments_and_trailing_commas_are_accepted() {
 fn invalid_files_are_errors() {
     assert!(parse("{ nope", "Test").is_err());
 }
+
+#[test]
+fn options_are_kept_as_words() {
+    let scheme = parse(
+        r##"{ "globals": { "brackets_options": "underline", "tags_options": "stippled_underline",
+             "brackets_foreground": "#ff0000", "bracket_contents_options": "foreground bold" } }"##,
+        "x",
+    )
+    .unwrap();
+    assert_eq!(scheme.options["brackets_options"], "underline");
+    assert_eq!(scheme.options["tags_options"], "stippled_underline");
+    assert_eq!(
+        scheme.options["bracket_contents_options"],
+        "foreground bold"
+    );
+    assert!(!scheme.options.contains_key("brackets_foreground"));
+    assert_eq!(scheme.globals["brackets_foreground"], rgba(255, 0, 0, 255));
+}
