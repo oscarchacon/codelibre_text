@@ -291,14 +291,67 @@ copy with a probe plugin, "Checking against Sublime itself" in `docs/plugins.md`
   - `fold_style` is how folding finds blocks, not when the buttons show: `auto` and `force_indentation` fold by
     indentation (the only folding there is), `scope_only` folds only selections (Sublime 4215's `fold_by_level`
     folded nothing in a Python file with it) and shows no fold buttons.
-  Not checked: which lines `highlight_line` paints for a selection that is not empty, and `relative_line_numbers` with
-  several carets beyond that one screenshot. GUI scripts: `display_settings_as_drawn`, `display_settings_changed_as_drawn`.
-- [ ] **Phase 3 — Matching** (rules in `entities`, painted by the view): `match_brackets` and its `_angle`, `_braces`,
-  `_content`, `_square`; `match_tags` (by scope, as `fold_tag_attributes` finds tags); `match_selection` (the other
-  occurrences of the selected word, outlined).
-- [ ] **Phase 4 — The caret**: `caret_style` (`smooth`, `phase`, `blink`, `solid`, `wide`), `block_caret`,
-  `caret_extra_width`, `caret_extra_top`, `caret_extra_bottom`, `hide_pointer_while_typing`. First find out how
-  much of egui's `TextEdit` caret can be changed (or whether ours must paint it, as the extra selections are).
+  Checked since (2026-12-03, with phase 3's probe): `highlight_line` paints only the lines of empty selections (a
+  selection's line, one or several, gets the gutter of its head's line only), and its default is `false`, as in
+  Sublime 4215 (ours was `true`); `relative_line_numbers` counts from the head of a single selection that is not empty
+  too, and with two carets shows absolute numbers. GUI scripts:
+  `display_settings_as_drawn`, `display_settings_changed_as_drawn`.
+- [x] **Phase 3 — Matching** (2026-12-03; rules in `entities::matching`, scopes and a cache in
+  `use_cases::matching`, colors from the scheme in `views/editor_view.rs`). Checked against Sublime 4215 (a portable
+  copy with a probe plugin setting selections and settings on probe files, screenshots of the window; four rounds,
+  the probe's texts are in `frameworks/tests/app.rs` and `entities/tests/matching.rs`). Nothing is marked with
+  several selections, nor brackets or tags with a selection that is not empty.
+  - `match_brackets`: next to a bracket, it and its match are underlined in `brackets_foreground` /
+    `brackets_options` (Mariana: orange); the first that matches of an opening one after the caret, a closing one
+    before it, an opening one before it, a closing one after it (`)|[` marks the `[`, `[(a)|]` the parentheses).
+    `match_brackets_content` (default true): elsewhere the innermost brackets around the caret, in
+    `bracket_contents_*` (Mariana: teal). Brackets in strings and comments (scope `string, comment`) are not
+    brackets, not even with their match in the same string; one with no match is not marked (no error color); a
+    bracket matches the next of its kind at its depth (other kinds do not count). `_square` and `_braces` (true)
+    and `_angle` (false) say which kinds count besides parentheses; angle brackets are matched by char, operators
+    too. Looked for within 1000 lines of the caret.
+  - `match_tags` (HTML and XML, `text.html, text.xml` at the caret): with the caret in a tag, from before its `<` to
+    before its `>` (its name, attributes or values), its name and its match's are stippled in `tags_*` (Mariana:
+    pink); tags match the next or previous one of their name at their depth, so an unclosed `<p>` inside a `<div>`
+    leaves the div matched and matches nothing itself. In an empty tag (`<x/>`, HTML's void elements: `<br>`,
+    `<img>`…) the element around it is marked. `<?xml…?>`, `<!…>` and content between tags mark nothing. Where
+    tags start is the syntax's (`meta.tag punctuation.definition.tag.begin`).
+  - `match_selection`: a single selection that is a whole word (word chars as `word_separators` says, no word char
+    on either side) outlines its other whole-word occurrences, case and all (not `Foo`, `foobar`, `foo_bar`), in the
+    scheme's `highlight` (Celeste's magenta), else the foreground at half (Monokai has none); none for part of a
+    word, two words, punctuation, or a caret. On the lines on screen and a screen's worth around them.
+  - The schemes' `*_options` are read (`underline`, `stippled_underline`, `squiggly_underline`; `foreground`,
+    `bold`, `glow` color the text instead); unset, brackets are underlined and tags stippled. Underlines are a
+    pixel line (stippled: one pixel in two, as Sublime draws them), on the row's last pixels: Sublime's rows have
+    2 more pixels under the glyphs (phase 5's `line_padding_*`). Plugins' region underlines are drawn the same way.
+  - Checked since (2026-12-03, rounds 5 to 8, each caret put by the probe on a fresh step): which tag the caret
+    is in. Inside one from after its `<` to before its `>`; just before a `<`, the tag that ends there (`</b>|</p>`
+    marks `b`, `</i>|<b>` marks `i`, `<a>|<b>` marks `a`), else a closing tag (`x|</b>`), never an opening one
+    (`x|<b>`, `|<a>` at a line's start); after a `>` followed by text, nothing (`<b>|bold`, `<i>|x`, `</b>|yy`).
+    Sublime also keeps the last tags marked when the caret moves one char from them (`<a|>` then `<a>|x` still
+    marks `a`; from `</b>|</a>` into `</a>` still `b`): ours does not keep them. Brackets are looked for within
+    4000 chars of the caret, not lines (a match 3950 chars away was marked, 4000 not, either way; 1100 short lines
+    were); tags within 1000 lines, unchecked.
+  GUI script: `matching_as_drawn`.
+- Phase 4 — The caret, in three parts. Checked against Sublime 4215 (rounds 6 and 7 of the probe, Mariana at 100%
+  scale; `caret_style` timed with bursts of screenshots):
+  - [x] **4a — Shape and blinking** (2026-12-03; `presenters::editor::present_caret`, `CaretViewModel`, painted by
+    `editor_view::paint_carets`: egui's caret is hidden, every caret is ours). `caret_extra_width` (1): the caret is
+    1 + that many pixels wide from the char's left edge; `caret_extra_top` / `_bottom` (4): pixels past the row's
+    top and bottom. `caret_style`: `solid` (default) never blinks; `wide` is solid and a pixel wider; `blink` is on
+    530 ms and off 530 ms (Windows' caret blink time); `smooth` the same with quick fades (most of it in 150 ms);
+    `phase` fades in and out on a cosine of 1060 ms. Blinking restarts when a caret moves. Only the view with the
+    focus draws its carets, its gutter highlight and `highlight_line` (none in another group, nor with the find
+    panel focused). GUI script: `caret_as_drawn`.
+  - [ ] **4b — `block_caret`**: a box the width of the next char (one char at a line's end, a tab's width
+    unchecked), the row's height (it ignores `caret_extra_*`), drawn under the text: filled with the scheme's
+    `block_caret` (unset: `selection`), bordered with `block_caret_border` (unset: `caret` at half over the fill),
+    corners rounded about 2 px unless `block_caret_corner_style` is `square`. With a selection no box: a 2 px line
+    in `block_caret_underline` (unset: `caret`) under the selected char next to the head (`hello|`: under `o`;
+    reversed: under `h`). Needs the scheme's `block_caret*` globals in the view (syntect's `ThemeSettings` has no
+    field for them: a side table in `SyntaxEngine`).
+  - [ ] **4c — `hide_pointer_while_typing`** (default true; no effect on macOS): the pointer hides when typing and
+    shows again when it moves (screenshots do not show the pointer, so unchecked beyond Sublime's description).
 - [ ] **Phase 5 — Font and layout** (the riskiest: the text's geometry changes): `font_face` and `font_options`
   (a gateway that finds the system's fonts; egui loads them), `theme_font_options`, `line_padding_top` /
   `line_padding_bottom`, `wrap_width`, `wrap_width_style`, `indent_subsequent_lines`, `draw_centered`, `margin`,

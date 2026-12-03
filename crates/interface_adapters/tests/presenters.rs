@@ -13,7 +13,8 @@ use interface_adapters::presenters::{
     status_bar, tabs, window,
 };
 use interface_adapters::view_models::{
-    DialogViewModel, FoldButtonViewModel, MinimapViewModel, RulerStyle, RulerViewModel, TreeRowKind,
+    CaretBlink, CaretViewModel, DialogViewModel, FoldButtonViewModel, MinimapViewModel, RulerStyle,
+    RulerViewModel, TreeRowKind,
 };
 use interface_adapters::view_state::{QuickPanel, ViewState};
 use serde_json::json;
@@ -984,7 +985,19 @@ fn the_editor_view_model_reflects_the_document_and_its_settings() {
     assert_eq!(model.color_scheme, "Monokai");
     assert_eq!(model.font_size, 11.0);
     assert_eq!(model.tab_size, 2);
-    assert!(model.word_wrap && model.line_numbers && model.highlight_line && model.auto_indent);
+    assert!(model.word_wrap && model.line_numbers && model.auto_indent);
+    // Off by default, as in Sublime 4215.
+    assert!(!model.highlight_line);
+    // Sublime's caret: solid, 2 pixels wide, 4 past the row each way.
+    assert_eq!(
+        model.caret,
+        CaretViewModel {
+            blink: CaretBlink::Solid,
+            width: 2.0,
+            extra_top: 4.0,
+            extra_bottom: 4.0
+        }
+    );
     assert_eq!(
         model.rulers,
         vec![RulerViewModel {
@@ -1030,7 +1043,11 @@ fn the_view_gets_the_white_space_guides_and_gutter_settings() {
     // Sublime's defaults: white space under the selection only, normal guides, the caret's line
     // highlighted in the gutter.
     assert!(model.white_space.is_empty());
-    let guides: Vec<(usize, usize)> = model.indent_guides.iter().map(|g| (g.line, g.column)).collect();
+    let guides: Vec<(usize, usize)> = model
+        .indent_guides
+        .iter()
+        .map(|g| (g.line, g.column))
+        .collect();
     assert_eq!(guides, vec![(1, 0), (2, 0)]);
     assert_eq!(model.caret_lines, vec![1]);
     assert!(model.highlight_gutter && model.highlight_line_number && !model.relative_line_numbers);
@@ -1767,4 +1784,64 @@ fn the_input_panel_shows_its_document() {
             .take_focus,
         "only once"
     );
+}
+
+/// `match_brackets`, `match_tags` and `match_selection` reach the view (`use_cases::matching`).
+#[test]
+fn the_editor_view_model_has_what_the_caret_matches() {
+    let world = World::new().with_file("/p/a.py", "f(a) a b a\n");
+    let mut editor = world.editor();
+    open(&mut editor, "/p/a.py");
+    let id = editor.active_document().unwrap().id;
+    editor.sync_selection_from_view(id, Selection::caret(2));
+    let model = editor_presenter::present(&mut editor, &mut ViewState::default()).unwrap();
+    assert_eq!(
+        model.matched_brackets,
+        Some(entities::matching::BracketPair {
+            open: 1,
+            close: 3,
+            content: false
+        })
+    );
+    assert_eq!(model.matched_tags, None);
+    assert!(model.selection_matches.is_empty());
+    editor.sync_selection_from_view(id, Selection::new(5, 6));
+    let model = editor_presenter::present(&mut editor, &mut ViewState::default()).unwrap();
+    assert_eq!(model.matched_brackets, None, "a selection");
+    assert_eq!(model.selection_matches, vec![2..3, 9..10]);
+}
+
+#[test]
+fn the_caret_follows_its_settings() {
+    let world = World::new()
+        .with_file("/p/a.py", "x = 1\n")
+        .with_preferences(json!({
+            "caret_style": "wide",
+            "caret_extra_width": 3,
+            "caret_extra_top": 0,
+            "caret_extra_bottom": 10
+        }));
+    let mut editor = world.editor();
+    open(&mut editor, "/p/a.py");
+    let model = editor_presenter::present(&mut editor, &mut ViewState::default()).unwrap();
+    // `wide` is a pixel wider and does not blink.
+    assert_eq!(
+        model.caret,
+        CaretViewModel {
+            blink: CaretBlink::Solid,
+            width: 5.0,
+            extra_top: 0.0,
+            extra_bottom: 10.0
+        }
+    );
+    for (style, blink) in [
+        ("blink", CaretBlink::Blink),
+        ("smooth", CaretBlink::Smooth),
+        ("phase", CaretBlink::Phase),
+        ("other", CaretBlink::Solid),
+    ] {
+        editor.set_view_setting("caret_style", json!(style));
+        let model = editor_presenter::present(&mut editor, &mut ViewState::default()).unwrap();
+        assert_eq!(model.caret.blink, blink, "{style}");
+    }
 }

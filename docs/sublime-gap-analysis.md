@@ -62,9 +62,10 @@ since 2026-12-02 the status bar's selection description and the window title (`s
   `detect_indentation`): `reload_file_on_change`, `reload_file_in_background`, `always_prompt_for_file_reload`,
   `save_on_focus_lost`, `image_file_patterns` (roadmap 5); `close_windows_when_empty`, `open_files_in_new_window`,
   `create_window_at_startup` (roadmap 6, with several windows).
-- Display (roadmap 4; phase 2, the painting, done 2026-12-02): `font_face`, `font_options`, `theme_font_options`,
-  `draw_unicode_bidi`, `match_brackets` (and `_angle`, `_braces`, `_content`, `_square`), `match_selection`,
-  `match_tags`, `caret_style`, `block_caret`, `caret_extra_*`, `line_padding_top/bottom`, `wrap_width`,
+- Display (roadmap 4; phase 2, the painting, done 2026-12-02; phase 3, `match_brackets` and its `_angle`, `_braces`,
+  `_content`, `_square`, `match_tags` and `match_selection`, and phase 4a, `caret_style` and `caret_extra_*`,
+  2026-12-03): `font_face`, `font_options`, `theme_font_options`, `draw_unicode_bidi`, `block_caret` (4b),
+  `hide_pointer_while_typing` (4c), `line_padding_top/bottom`, `wrap_width`,
   `wrap_width_style`, `indent_subsequent_lines`, `margin`, `draw_centered`, `scroll_context_lines`, `scroll_speed`,
   `minimap_horizontal_scrolling`, `hide_pointer_while_typing`.
 - Status bar and title (roadmap 4): none left (`show_encoding`, `show_line_endings`, `show_syntax` and
