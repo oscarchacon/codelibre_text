@@ -1649,6 +1649,12 @@ pub fn find_by_class(
 }
 
 /// [`char_class`], with `separators` as the punctuation when given.
+/// Whether `c` is a word char: not a blank and not one of `separators` (Sublime's
+/// `word_separators`; `None`: letters, digits and `_`).
+pub fn is_word(c: char, separators: Option<&str>) -> bool {
+    class_with(c, separators) == CharClass::Word
+}
+
 fn class_with(c: char, separators: Option<&str>) -> CharClass {
     match separators {
         Some(separators) if !separators.is_empty() && c != '\n' && !c.is_whitespace() => {

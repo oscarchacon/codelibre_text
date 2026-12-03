@@ -25,7 +25,7 @@ use entities::view_geometry::ViewGeometry;
 use entities::white_space;
 use interface_adapters::controllers::ui_controller::UiEvent;
 use interface_adapters::view_models::{
-    AutoCompleteViewModel, CompletionViewModel, ContextMenuViewModel, EditorViewModel,
+    AutoCompleteViewModel, CaretBlink, CompletionViewModel, ContextMenuViewModel, EditorViewModel,
     PhantomLayout, PhantomViewModel, PopupViewModel, RegionViewModel, RulerStyle, RulerViewModel,
     SheetViewModel, Underline,
 };
@@ -147,7 +147,9 @@ pub fn show(
         let visuals = ui.visuals_mut();
         visuals.selection.bg_fill = colors.selection;
         visuals.selection.stroke = Stroke::new(1.0_f32, colors.foreground);
-        visuals.text_cursor.stroke = Stroke::new(2.0_f32, colors.caret);
+        // The carets are ours (`paint_carets`): the widget's is not drawn.
+        visuals.text_cursor.stroke = Stroke::new(0.0_f32, Color32::TRANSPARENT);
+        visuals.text_cursor.blink = false;
         visuals.extreme_bg_color = colors.background;
     }
 
@@ -214,6 +216,13 @@ pub fn show(
                             .map_or(Vec2::ZERO, |r| r.size())
                     })
                     .collect();
+                // Matched brackets and tags the color scheme marks by coloring them.
+                let marks = caret_marks(model, &colors);
+                let colored_marks: Vec<(Range<usize>, Mark)> = marks
+                    .iter()
+                    .filter(|(_, mark)| mark.underline.is_none())
+                    .cloned()
+                    .collect();
                 let mut layouter = |ui: &egui::Ui, text: &str, _wrap_width: f32| {
                     let mut job = engine.layout_job(
                         model.document,
@@ -223,6 +232,7 @@ pub fn show(
                         font.clone(),
                     );
                     job.wrap.max_width = wrap_width;
+                    color_marks(&mut job, text, &colored_marks);
                     make_room_for_phantoms(
                         &mut job,
                         text,
@@ -376,7 +386,10 @@ pub fn show(
                     .translate(origin.to_vec2());
 
                 let mut shapes = Vec::new();
-                if model.highlight_line {
+                // Only the view with the focus shows its carets and their lines, as in Sublime 4215
+                // (not one in another group, nor with the focus in a panel).
+                let focused = ctx.memory(|m| m.has_focus(id));
+                if model.highlight_line && focused {
                     // The row of every caret (the primary one as the widget has it now).
                     let carets = std::iter::once(selection)
                         .chain(model.extra_selections.iter().copied())
@@ -475,7 +488,16 @@ pub fn show(
                         ));
                     }
                 }
+                shapes.extend(selection_match_shapes(
+                    model,
+                    galley,
+                    origin,
+                    visible.clone(),
+                    colors.highlight,
+                ));
                 ui.painter().set(background, Shape::Vec(shapes));
+                ui.painter()
+                    .extend(mark_underlines(&marks, galley, origin, text));
                 // Guides, white space and labels go over the selection, as in Sublime (they keep out
                 // of the glyphs).
                 let mut over = indent_guide_shapes(
@@ -494,15 +516,8 @@ pub fn show(
                     &ctx, model, text, galley, origin, viewport, &font, char_width, &colors,
                 ));
                 ui.painter().extend(over);
-                // The widget draws the primary caret; the extra ones are drawn here, over the text.
-                for extra in &model.extra_selections {
-                    let caret = galley
-                        .pos_from_ccursor(CCursor::new(extra.head))
-                        .translate(origin.to_vec2());
-                    ui.painter().line_segment(
-                        [caret.left_top(), caret.left_bottom()],
-                        Stroke::new(2.0_f32, colors.caret),
-                    );
+                if focused {
+                    paint_carets(ui, id, model, galley, origin, selection, colors.caret);
                 }
 
                 paint_gutter(
@@ -518,6 +533,7 @@ pub fn show(
                     &font,
                     &colors,
                     selection,
+                    focused,
                     events,
                 );
                 paint_region_icons(
@@ -905,37 +921,134 @@ fn region_shapes(
     shapes
 }
 
+/// What `match_brackets` and `match_tags` mark (chars: each bracket, each tag's name), and how
+/// the color scheme marks it: brackets next to the caret as `brackets_*`, those around it as
+/// `bracket_contents_*`, tags as `tags_*`.
+fn caret_marks(model: &EditorViewModel, colors: &Colors) -> Vec<(Range<usize>, Mark)> {
+    let mut marks = Vec::new();
+    if let Some(pair) = model.matched_brackets {
+        let mark = if pair.content {
+            colors.bracket_contents
+        } else {
+            colors.brackets
+        };
+        marks.push((pair.open..pair.open + 1, mark));
+        marks.push((pair.close..pair.close + 1, mark));
+    }
+    if let Some(tags) = &model.matched_tags {
+        marks.push((tags.open.clone(), colors.tags));
+        marks.push((tags.close.clone(), colors.tags));
+    }
+    marks
+}
+
+/// The underlines of the marks whose color scheme underlines them.
+fn mark_underlines(
+    marks: &[(Range<usize>, Mark)],
+    galley: &egui::Galley,
+    origin: egui::Pos2,
+    text: &str,
+) -> Vec<Shape> {
+    let len = text.chars().count();
+    let mut shapes = Vec::new();
+    for (range, mark) in marks {
+        let Some(underline) = mark.underline.filter(|_| range.end <= len) else {
+            continue;
+        };
+        for rect in range_rects(galley, range.start, range.end) {
+            shapes.extend(underline_shapes(
+                underline,
+                rect.translate(origin.to_vec2()),
+                Stroke::new(1.0_f32, mark.color),
+            ));
+        }
+    }
+    shapes
+}
+
+/// The text of marks whose color scheme does not underline them (`foreground`, `bold`, `glow`…)
+/// in its color.
+fn color_marks(job: &mut egui::text::LayoutJob, text: &str, marks: &[(Range<usize>, Mark)]) {
+    let len = text.chars().count();
+    for (range, mark) in marks.iter().filter(|(r, _)| r.end <= len) {
+        let (start, end) = (
+            char_to_byte(text, range.start),
+            char_to_byte(text, range.end),
+        );
+        isolate(job, start, false);
+        isolate(job, end, false);
+        for section in job
+            .sections
+            .iter_mut()
+            .filter(|s| s.byte_range.start >= start && s.byte_range.end <= end)
+        {
+            section.format.color = mark.color;
+        }
+    }
+}
+
+/// `match_selection`: the other occurrences of the selected word on screen, outlined.
+fn selection_match_shapes(
+    model: &EditorViewModel,
+    galley: &egui::Galley,
+    origin: egui::Pos2,
+    visible: Range<usize>,
+    color: Color32,
+) -> Vec<Shape> {
+    model
+        .selection_matches
+        .iter()
+        .filter(|r| r.end >= visible.start && r.start <= visible.end)
+        .flat_map(|r| range_rects(galley, r.start, r.end))
+        .map(|rect| {
+            Shape::rect_stroke(
+                rect.translate(origin.to_vec2()),
+                3.0,
+                Stroke::new(1.0_f32, color),
+                egui::StrokeKind::Inside,
+            )
+        })
+        .collect()
+}
+
+/// An underline under `rect` (a row of text): a pixel line on the row's last pixels, under the
+/// glyphs' descent (Sublime 4215 draws it 2 pixels under it, which its rows have room for: 3
+/// above their bottom); stippled is one pixel in two, as there. Drawn as rectangles, which egui
+/// does not anti-alias (a dot of one pixel stays one).
 fn underline_shapes(underline: Underline, rect: Rect, stroke: Stroke) -> Vec<Shape> {
-    let y = rect.bottom() - 1.0;
+    let y = (rect.bottom() - stroke.width.round().max(1.0)).floor();
+    let (left, right) = (rect.left().round(), rect.right().round());
+    let width = stroke.width.round().max(1.0);
+    let mut mesh = egui::epaint::Mesh::default();
+    let mut dot = |from: f32, to: f32| {
+        mesh.add_colored_rect(
+            Rect::from_min_max(egui::pos2(from, y), egui::pos2(to, y + width)),
+            stroke.color,
+        )
+    };
     match underline {
-        Underline::Solid => vec![Shape::line_segment(
-            [egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)],
-            stroke,
-        )],
+        Underline::Solid => dot(left, right),
         Underline::Stippled => {
-            let mut dashes = Vec::new();
-            let mut x = rect.left();
-            while x < rect.right() {
-                dashes.push(Shape::line_segment(
-                    [egui::pos2(x, y), egui::pos2((x + 2.0).min(rect.right()), y)],
-                    stroke,
-                ));
-                x += 4.0;
+            // On even pixels, so the dots of two underlines one after the other line up.
+            let mut x = (left / 2.0).ceil() * 2.0;
+            while x < right {
+                dot(x, (x + 1.0).min(right));
+                x += 2.0;
             }
-            dashes
         }
         Underline::Squiggly => {
             let mut points = Vec::new();
-            let mut x = rect.left();
+            let mut x = left;
             let mut up = true;
-            while x <= rect.right() {
-                points.push(egui::pos2(x, if up { y - 2.0 } else { y }));
+            while x <= right {
+                points.push(egui::pos2(x, if up { y - 1.5 } else { y + 0.5 }));
                 x += 2.0;
                 up = !up;
             }
-            vec![Shape::line(points, stroke)]
+            return vec![Shape::line(points, stroke)];
         }
     }
+    vec![Shape::mesh(mesh)]
 }
 
 fn has_icons(model: &EditorViewModel) -> bool {
@@ -1019,6 +1132,88 @@ fn paint_region_icons(
 }
 
 /// Line numbers, painted over the text so horizontally scrolled text slides under them.
+/// Half of Sublime 4215's blink period on Windows (the system's caret blink time).
+const BLINK_MS: f64 = 530.0;
+/// How long `smooth` takes to fade in or out.
+const FADE_MS: f64 = 150.0;
+
+/// How visible the carets are `ms` after they last moved, for `caret_style`, and when that
+/// changes next (ms from now).
+fn caret_alpha(blink: CaretBlink, ms: f64) -> (f32, Option<f64>) {
+    let period = 2.0 * BLINK_MS;
+    let at = ms % period;
+    let (on, into) = (at < BLINK_MS, at % BLINK_MS);
+    let ease = |x: f64| 1.0 - (1.0 - x.clamp(0.0, 1.0)).powi(3);
+    match blink {
+        CaretBlink::Solid => (1.0, None),
+        CaretBlink::Blink => (if on { 1.0 } else { 0.0 }, Some(BLINK_MS - into)),
+        CaretBlink::Smooth => {
+            // Fading at each change (Sublime's measured: most of it in 150 ms).
+            let faded = ease(into / FADE_MS);
+            let alpha = if on { faded } else { 1.0 - faded };
+            let next = if into < FADE_MS {
+                16.0
+            } else {
+                BLINK_MS - into
+            };
+            (alpha as f32, Some(next))
+        }
+        CaretBlink::Phase => {
+            let alpha = 0.5 + 0.5 * (std::f64::consts::TAU * at / period).cos();
+            (alpha as f32, Some(33.0))
+        }
+    }
+}
+
+/// Every caret, as `caret_style` and `caret_extra_*` say: 1 + `caret_extra_width` pixels wide
+/// from the caret's left edge, from `caret_extra_top` above its row to `caret_extra_bottom`
+/// below it. Blinking restarts when they move.
+fn paint_carets(
+    ui: &egui::Ui,
+    id: Id,
+    model: &EditorViewModel,
+    galley: &egui::Galley,
+    origin: egui::Pos2,
+    selection: Selection,
+    color: Color32,
+) {
+    let style = model.caret;
+    let now = ui.input(|i| i.time);
+    let key = id.with("caret_moved");
+    let heads: Vec<usize> = std::iter::once(selection.head)
+        .chain(model.extra_selections.iter().map(|s| s.head))
+        .collect();
+    let moved = ui.ctx().data_mut(|d| {
+        let entry = d.get_temp_mut_or_insert_with(key, || (heads.clone(), now));
+        if entry.0 != heads {
+            *entry = (heads.clone(), now);
+        }
+        entry.1
+    });
+    let (alpha, next) = caret_alpha(style.blink, (now - moved) * 1000.0);
+    if let Some(next) = next {
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_secs_f64(next.max(1.0) / 1000.0));
+    }
+    if alpha <= 0.0 {
+        return;
+    }
+    let color = color.gamma_multiply(alpha);
+    for head in heads {
+        let at = galley
+            .pos_from_ccursor(CCursor::new(head))
+            .translate(origin.to_vec2());
+        let rect = Rect::from_min_max(
+            egui::pos2(at.left().round(), at.top() - style.extra_top),
+            egui::pos2(
+                at.left().round() + style.width,
+                at.bottom() + style.extra_bottom,
+            ),
+        );
+        ui.painter().rect_filled(rect, 0.0, color);
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn paint_gutter(
     ui: &egui::Ui,
@@ -1033,6 +1228,7 @@ fn paint_gutter(
     font: &FontId,
     colors: &Colors,
     selection: Selection,
+    focused: bool,
     events: &mut Vec<UiEvent>,
 ) {
     let gutter = Rect::from_min_max(
@@ -1085,7 +1281,7 @@ fn paint_gutter(
                 }
             }
         }
-        let on_caret_line = caret_lines.binary_search(&line).is_ok();
+        let on_caret_line = focused && caret_lines.binary_search(&line).is_ok();
         // `highlight_gutter`: every row of a caret line, as Sublime 4215 draws it.
         if model.highlight_gutter && on_caret_line && shown && y + row_height >= viewport.top() {
             painter.rect_filled(
@@ -1426,14 +1622,18 @@ fn indent_guide_shapes(
                 _ => break,
             }
         }
-        let x = x.unwrap_or_else(|| top.left() + guide.column as f32 * char_width)
-            + char_width * 0.2;
+        let x =
+            x.unwrap_or_else(|| top.left() + guide.column as f32 * char_width) + char_width * 0.2;
         let color = if guide.active {
             colors.active_guide
         } else {
             colors.guide
         };
-        let dash = if model.solid_guides { None } else { Some((1.0, 1.0)) };
+        let dash = if model.solid_guides {
+            None
+        } else {
+            Some((1.0, 1.0))
+        };
         shapes.extend(vertical_line(
             ui_pixels(x),
             top.top(),
@@ -2101,6 +2301,46 @@ struct Colors {
     active_guide: Color32,
     find_highlight: Color32,
     minimap_border: Option<Color32>,
+    /// `match_brackets`, next to them: `brackets_foreground` and `brackets_options`.
+    brackets: Mark,
+    /// Inside them: `bracket_contents_foreground` and `bracket_contents_options`.
+    bracket_contents: Mark,
+    /// `match_tags`: `tags_foreground` and `tags_options`.
+    tags: Mark,
+    /// The outline of `match_selection`'s occurrences: `highlight` (Sublime 4215 used it with
+    /// Celeste's magenta), else the foreground at half (as with Monokai, which has none).
+    highlight: Color32,
+}
+
+/// How a color scheme marks matched brackets or tags: a color and an underline, or (`None`:
+/// `foreground`, `bold`, `glow`…) the text in that color.
+#[derive(Clone, Copy)]
+struct Mark {
+    color: Color32,
+    underline: Option<Underline>,
+}
+
+impl Mark {
+    /// Unset options underline (`default`); Sublime's own schemes all set them.
+    fn from_scheme(
+        color: Option<syntect::highlighting::Color>,
+        option: &Option<syntect::highlighting::UnderlineOption>,
+        default: Underline,
+        foreground: Color32,
+    ) -> Self {
+        use syntect::highlighting::UnderlineOption;
+        let underline = match option {
+            None => Some(default),
+            Some(UnderlineOption::Underline) => Some(Underline::Solid),
+            Some(UnderlineOption::StippledUnderline) => Some(Underline::Stippled),
+            Some(UnderlineOption::SquigglyUnderline) => Some(Underline::Squiggly),
+            Some(UnderlineOption::None) => None,
+        };
+        Self {
+            color: color.map(to_color32).unwrap_or(foreground),
+            underline,
+        }
+    }
 }
 
 impl Colors {
@@ -2141,6 +2381,28 @@ impl Colors {
                 .unwrap_or(Color32::from_rgb(255, 231, 146))
                 .gamma_multiply(0.45),
             minimap_border: s.minimap_border.map(to_color32),
+            brackets: Mark::from_scheme(
+                s.brackets_foreground,
+                &s.brackets_options,
+                Underline::Solid,
+                foreground,
+            ),
+            bracket_contents: Mark::from_scheme(
+                s.bracket_contents_foreground,
+                &s.bracket_contents_options,
+                Underline::Solid,
+                foreground,
+            ),
+            tags: Mark::from_scheme(
+                s.tags_foreground,
+                &s.tags_options,
+                Underline::Stippled,
+                foreground,
+            ),
+            highlight: s
+                .highlight
+                .map(to_color32)
+                .unwrap_or_else(|| blend(background, foreground, 0.5)),
         }
     }
 
