@@ -36,6 +36,9 @@ pub struct ColorSchemeDefinition {
     pub author: Option<String>,
     /// Global colors by Sublime's names (`background`, `foreground`, `caret`, `line_highlight`, …).
     pub globals: HashMap<String, Rgba>,
+    /// Global settings that are words, not colors: `brackets_options`, `bracket_contents_options`,
+    /// `tags_options` (`underline`, `stippled_underline`, `squiggly_underline`, `foreground`…).
+    pub options: HashMap<String, String>,
     pub rules: Vec<ColorRule>,
 }
 
@@ -58,6 +61,16 @@ pub fn parse(source: &str, fallback_name: &str) -> Result<ColorSchemeDefinition,
         .map(|m| {
             m.iter()
                 .filter_map(|(k, v)| Some((k.clone(), colors.resolve(v.as_str()?)?)))
+                .collect()
+        })
+        .unwrap_or_default();
+    let options = value
+        .get("globals")
+        .and_then(Value::as_object)
+        .map(|m| {
+            m.iter()
+                .filter(|(k, _)| k.ends_with("_options"))
+                .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_string())))
                 .collect()
         })
         .unwrap_or_default();
@@ -100,6 +113,7 @@ pub fn parse(source: &str, fallback_name: &str) -> Result<ColorSchemeDefinition,
             .and_then(Value::as_str)
             .map(String::from),
         globals,
+        options,
         rules,
     })
 }

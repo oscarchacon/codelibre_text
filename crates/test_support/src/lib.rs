@@ -611,6 +611,7 @@ impl SyntaxGateway for FakeSyntaxes {
     fn base_scope(&self, syntax: &str) -> String {
         match syntax {
             "Plain Text" => "text.plain".into(),
+            "HTML" => "text.html.basic".into(),
             other => format!("source.{}", other.to_lowercase()),
         }
     }
@@ -659,7 +660,8 @@ impl SyntaxGateway for FakeSyntaxes {
     }
 
     /// The syntax's base scope; text between double quotes (quotes included) is also
-    /// `string.quoted.double`.
+    /// `string.quoted.double`. In HTML (`text.html.basic`) each `<` outside them starts a tag
+    /// (`meta.tag punctuation.definition.tag.begin.html`).
     fn line_scopes(
         &self,
         _document: DocumentId,
@@ -687,8 +689,43 @@ impl SyntaxGateway for FakeSyntaxes {
         if start < line_text.len() {
             spans.push(ScopeSpan {
                 range: start..line_text.len(),
-                scope: if quoted { string } else { base },
+                scope: if quoted { string } else { base.clone() },
             });
+        }
+        if syntax == "HTML" {
+            // A tag's `<` (outside strings), as the HTML syntax scopes it.
+            let tag = format!("{base} meta.tag punctuation.definition.tag.begin.html");
+            spans = spans
+                .into_iter()
+                .flat_map(|span| {
+                    if span.scope != base {
+                        return vec![span];
+                    }
+                    let mut pieces = Vec::new();
+                    let mut from = span.range.start;
+                    for (at, _) in line_text[span.range.clone()].match_indices('<') {
+                        let at = span.range.start + at;
+                        if at > from {
+                            pieces.push(ScopeSpan {
+                                range: from..at,
+                                scope: base.clone(),
+                            });
+                        }
+                        pieces.push(ScopeSpan {
+                            range: at..at + 1,
+                            scope: tag.clone(),
+                        });
+                        from = at + 1;
+                    }
+                    if from < span.range.end {
+                        pieces.push(ScopeSpan {
+                            range: from..span.range.end,
+                            scope: base.clone(),
+                        });
+                    }
+                    pieces
+                })
+                .collect();
         }
         spans
     }

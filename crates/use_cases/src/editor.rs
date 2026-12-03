@@ -197,6 +197,11 @@ pub struct EditorState {
     pub(crate) plugin_edited_views: Vec<DocumentId>,
     /// The selections a mouse drag adds to or takes from (see `Editor::drag_select`).
     pub(crate) drag_base: Option<crate::editing::DragBase>,
+    /// What each view marked last (see `matching`), and what that was worked out from.
+    pub(crate) view_marks: std::collections::HashMap<
+        DocumentId,
+        (crate::matching::MarksKey, crate::matching::ViewMarks),
+    >,
 }
 
 pub struct Editor {
@@ -269,6 +274,7 @@ impl Editor {
                 installed_packages_changed: None,
                 plugin_edited_views: Vec::new(),
                 drag_base: None,
+                view_marks: Default::default(),
                 ignored_packages: None,
                 unpacking: false,
                 loaded_while_unpacking: false,

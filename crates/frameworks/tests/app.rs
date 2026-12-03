@@ -887,7 +887,8 @@ fn display_settings_changed_as_drawn() {
     let code = files.path().join("ws.py");
     std::fs::write(&code, DISPLAY_TEXT).unwrap();
     std::fs::write(
-        data.path().join("Packages/User/Preferences.sublime-settings"),
+        data.path()
+            .join("Packages/User/Preferences.sublime-settings"),
         r#"{
             "draw_white_space": ["all"],
             "rulers": [[10, "solid", 2], 20, [30, "stippled"]],
@@ -903,4 +904,90 @@ fn display_settings_changed_as_drawn() {
     // The caret on `return 1`: the guides around it in the active color, numbers counted from it.
     checks.click(500.0, 104.0);
     checks.shot("d04_all_white_space_rulers_active_guides_relative_numbers_names");
+}
+
+/// What Sublime 4215 marked around the caret (`docs/roadmap.md` 4, phase 3; the probe's files).
+const BRACKETS_TEXT: &str =
+    "def f(a, b):\n    x = [1, (2 + 3), {\"k\": \"(v\"}]  # ) comment\n    return g(x)[0]\n";
+const TAGS_TEXT: &str =
+    "<div class=\"a\">\n  <p>hello <b>bold</b></p>\n  <br/>\n  <span>x</span>\n</div>\n";
+const WORDS_TEXT: &str = "foo bar foo foobar Foo foo_bar\nbar foo (foo) x.foo\nfoo bar\n";
+
+#[test]
+#[ignore = "draws the window with a GPU; run by hand and look at target/tmp/gui-checks"]
+fn matching_as_drawn() {
+    let data = tempfile::tempdir().unwrap();
+    let files = tempfile::tempdir().unwrap();
+    write_profile(data.path());
+    let paths: Vec<PathBuf> = [
+        ("m.txt", WORDS_TEXT),
+        ("t.html", TAGS_TEXT),
+        ("br.py", BRACKETS_TEXT),
+    ]
+    .iter()
+    .map(|(name, text)| {
+        let path = files.path().join(name);
+        std::fs::write(&path, text).unwrap();
+        path
+    })
+    .collect();
+    let mut checks = start(data.path(), paths);
+    let to = |checks: &mut Checks, line: usize, column: usize| {
+        checks.key(Modifiers::COMMAND, Key::Home);
+        for _ in 0..line {
+            checks.key(Modifiers::NONE, Key::ArrowDown);
+        }
+        for _ in 0..column {
+            checks.key(Modifiers::NONE, Key::ArrowRight);
+        }
+    };
+    let previous_view = |checks: &mut Checks| {
+        if cfg!(target_os = "macos") {
+            checks.key(Modifiers::MAC_CMD | Modifiers::ALT, Key::ArrowLeft);
+        } else {
+            checks.key(Modifiers::COMMAND, Key::PageUp);
+        }
+    };
+    // Next to `(`: both parentheses underlined in `brackets_foreground` (Mariana's orange).
+    to(&mut checks, 0, 6);
+    checks.shot("m01_brackets_next_to_the_caret");
+    // Inside them: in `bracket_contents_foreground` (Mariana's teal).
+    to(&mut checks, 0, 8);
+    checks.shot("m02_brackets_around_the_caret");
+    // Before the `(` of a string: not a bracket, the braces around it instead.
+    to(&mut checks, 1, 28);
+    checks.shot("m03_bracket_in_a_string_skipped");
+    // Tags: the caret in `div`, both names stippled in `tags_foreground`.
+    previous_view(&mut checks);
+    to(&mut checks, 0, 2);
+    checks.shot("m04_tags_of_the_caret");
+    // In `<br/>`: the element around it.
+    to(&mut checks, 2, 4);
+    checks.shot("m05_tags_around_an_empty_tag");
+    // A selected word: its other whole-word occurrences outlined in `highlight`.
+    previous_view(&mut checks);
+    to(&mut checks, 0, 0);
+    checks.key(Modifiers::COMMAND, Key::D);
+    checks.shot("m06_selection_matches");
+}
+
+#[test]
+#[ignore = "draws the window with a GPU; run by hand and look at target/tmp/gui-checks"]
+fn caret_as_drawn() {
+    let data = tempfile::tempdir().unwrap();
+    let files = tempfile::tempdir().unwrap();
+    write_profile(data.path());
+    let path = files.path().join("c.txt");
+    std::fs::write(&path, "hello world\nabc\tdef\nW\n").unwrap();
+    std::fs::write(
+        data.path()
+            .join("Packages/User/Preferences.sublime-settings"),
+        r#"{ "caret_extra_width": 5, "caret_extra_top": 0, "caret_extra_bottom": 10 }"#,
+    )
+    .unwrap();
+    let mut checks = start(data.path(), vec![path]);
+    // On `abc`: 6 pixels wide (1 + 5), from the row's top to 10 pixels below it, over `def`.
+    checks.key(Modifiers::NONE, Key::ArrowDown);
+    checks.key(Modifiers::NONE, Key::ArrowRight);
+    checks.shot("c01_caret_extra_width_and_bottom");
 }
