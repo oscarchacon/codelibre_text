@@ -995,7 +995,8 @@ fn the_editor_view_model_reflects_the_document_and_its_settings() {
             blink: CaretBlink::Solid,
             width: 2.0,
             extra_top: 4.0,
-            extra_bottom: 4.0
+            extra_bottom: 4.0,
+            block: false
         }
     );
     assert_eq!(
@@ -1831,7 +1832,8 @@ fn the_caret_follows_its_settings() {
             blink: CaretBlink::Solid,
             width: 5.0,
             extra_top: 0.0,
-            extra_bottom: 10.0
+            extra_bottom: 10.0,
+            block: false
         }
     );
     for (style, blink) in [
@@ -1844,4 +1846,7 @@ fn the_caret_follows_its_settings() {
         let model = editor_presenter::present(&mut editor, &mut ViewState::default()).unwrap();
         assert_eq!(model.caret.blink, blink, "{style}");
     }
+    editor.set_view_setting("block_caret", json!(true));
+    let model = editor_presenter::present(&mut editor, &mut ViewState::default()).unwrap();
+    assert!(model.caret.block);
 }

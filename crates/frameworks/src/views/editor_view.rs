@@ -32,7 +32,7 @@ use interface_adapters::view_models::{
 use use_cases::plugin_popups::HoverZone;
 
 use crate::input;
-use crate::syntax_engine::{to_color32, SharedSyntaxEngine};
+use crate::syntax_engine::{to_color32, BlockCaretGlobals, SharedSyntaxEngine};
 use crate::views::minihtml_view::{self, show_html, HtmlColors};
 use crate::views::{context_menu, drag_select, minimap};
 
@@ -74,6 +74,7 @@ pub fn show(
         ui.painter()
             .rect_filled(ui.max_rect(), 0.0, colors.background);
     }
+    let block_caret = BlockCaretColors::new(engine.block_caret(&model.color_scheme), &colors);
     let region_colors: Vec<Color32> = model
         .regions
         .iter()
@@ -495,6 +496,22 @@ pub fn show(
                     visible.clone(),
                     colors.highlight,
                 ));
+                let caret_alpha = if focused {
+                    carets_alpha(ui, id, model, selection)
+                } else {
+                    0.0
+                };
+                if model.caret.block && caret_alpha > 0.0 {
+                    shapes.extend(block_caret_shapes(
+                        model,
+                        galley,
+                        origin,
+                        selection,
+                        char_width,
+                        &block_caret,
+                        caret_alpha,
+                    ));
+                }
                 ui.painter().set(background, Shape::Vec(shapes));
                 ui.painter()
                     .extend(mark_underlines(&marks, galley, origin, text));
@@ -516,8 +533,25 @@ pub fn show(
                     &ctx, model, text, galley, origin, viewport, &font, char_width, &colors,
                 ));
                 ui.painter().extend(over);
-                if focused {
-                    paint_carets(ui, id, model, galley, origin, selection, colors.caret);
+                if caret_alpha > 0.0 {
+                    ui.painter().extend(if model.caret.block {
+                        block_caret_underlines(
+                            model,
+                            galley,
+                            origin,
+                            selection,
+                            char_width,
+                            block_caret.underline.gamma_multiply(caret_alpha),
+                        )
+                    } else {
+                        caret_shapes(
+                            model,
+                            galley,
+                            origin,
+                            selection,
+                            colors.caret.gamma_multiply(caret_alpha),
+                        )
+                    });
                 }
 
                 paint_gutter(
@@ -1165,19 +1199,9 @@ fn caret_alpha(blink: CaretBlink, ms: f64) -> (f32, Option<f64>) {
     }
 }
 
-/// Every caret, as `caret_style` and `caret_extra_*` say: 1 + `caret_extra_width` pixels wide
-/// from the caret's left edge, from `caret_extra_top` above its row to `caret_extra_bottom`
-/// below it. Blinking restarts when they move.
-fn paint_carets(
-    ui: &egui::Ui,
-    id: Id,
-    model: &EditorViewModel,
-    galley: &egui::Galley,
-    origin: egui::Pos2,
-    selection: Selection,
-    color: Color32,
-) {
-    let style = model.caret;
+/// How visible the carets are now, as `caret_style` makes them blink. Blinking restarts when
+/// they move.
+fn carets_alpha(ui: &egui::Ui, id: Id, model: &EditorViewModel, selection: Selection) -> f32 {
     let now = ui.input(|i| i.time);
     let key = id.with("caret_moved");
     let heads: Vec<usize> = std::iter::once(selection.head)
@@ -1190,28 +1214,120 @@ fn paint_carets(
         }
         entry.1
     });
-    let (alpha, next) = caret_alpha(style.blink, (now - moved) * 1000.0);
+    let (alpha, next) = caret_alpha(model.caret.blink, (now - moved) * 1000.0);
     if let Some(next) = next {
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_secs_f64(next.max(1.0) / 1000.0));
     }
-    if alpha <= 0.0 {
-        return;
-    }
-    let color = color.gamma_multiply(alpha);
-    for head in heads {
-        let at = galley
-            .pos_from_ccursor(CCursor::new(head))
-            .translate(origin.to_vec2());
-        let rect = Rect::from_min_max(
-            egui::pos2(at.left().round(), at.top() - style.extra_top),
-            egui::pos2(
-                at.left().round() + style.width,
-                at.bottom() + style.extra_bottom,
-            ),
-        );
-        ui.painter().rect_filled(rect, 0.0, color);
-    }
+    alpha
+}
+
+/// Every caret, as `caret_style` and `caret_extra_*` say: 1 + `caret_extra_width` pixels wide
+/// from the caret's left edge, from `caret_extra_top` above its row to `caret_extra_bottom`
+/// below it.
+fn caret_shapes(
+    model: &EditorViewModel,
+    galley: &egui::Galley,
+    origin: egui::Pos2,
+    selection: Selection,
+    color: Color32,
+) -> Vec<Shape> {
+    let style = model.caret;
+    std::iter::once(selection.head)
+        .chain(model.extra_selections.iter().map(|s| s.head))
+        .map(|head| {
+            let at = galley
+                .pos_from_ccursor(CCursor::new(head))
+                .translate(origin.to_vec2());
+            let rect = Rect::from_min_max(
+                egui::pos2(at.left().round(), at.top() - style.extra_top),
+                egui::pos2(
+                    at.left().round() + style.width,
+                    at.bottom() + style.extra_bottom,
+                ),
+            );
+            Shape::rect_filled(rect, 0.0, color)
+        })
+        .collect()
+}
+
+/// The rectangle of the char at `index` on its row, one char wide at a line's end (Sublime
+/// 4215's block caret there) or where the next char is on another row.
+fn char_rect(galley: &egui::Galley, origin: egui::Pos2, index: usize, char_width: f32) -> Rect {
+    let at = galley
+        .pos_from_ccursor(CCursor::new(index))
+        .translate(origin.to_vec2());
+    let next = galley
+        .pos_from_ccursor(CCursor::new(index + 1))
+        .translate(origin.to_vec2());
+    let same_row = (next.top() - at.top()).abs() < 0.5;
+    let width = if same_row && next.left() > at.left() {
+        next.left() - at.left()
+    } else {
+        char_width
+    };
+    Rect::from_min_max(
+        egui::pos2(at.left().round(), at.top()),
+        egui::pos2((at.left() + width).round(), at.bottom()),
+    )
+}
+
+/// `block_caret` on carets: a box over the next char, the row's height (`caret_extra_*` do not
+/// count), filled and bordered with the scheme's colors. Painted under the text.
+fn block_caret_shapes(
+    model: &EditorViewModel,
+    galley: &egui::Galley,
+    origin: egui::Pos2,
+    selection: Selection,
+    char_width: f32,
+    colors: &BlockCaretColors,
+    alpha: f32,
+) -> Vec<Shape> {
+    std::iter::once(selection)
+        .chain(model.extra_selections.iter().copied())
+        .filter(Selection::is_empty)
+        .flat_map(|caret| {
+            let rect = char_rect(galley, origin, caret.head, char_width);
+            [
+                Shape::rect_filled(rect, colors.rounding, colors.fill.gamma_multiply(alpha)),
+                Shape::rect_stroke(
+                    rect,
+                    colors.rounding,
+                    Stroke::new(1.0_f32, colors.border.gamma_multiply(alpha)),
+                    egui::StrokeKind::Inside,
+                ),
+            ]
+        })
+        .collect()
+}
+
+/// `block_caret` on selections: a 2-pixel line in `block_caret_underline` under the selected char
+/// next to the head (`hello|` under `o`; reversed, under `h`). Painted over the selection.
+fn block_caret_underlines(
+    model: &EditorViewModel,
+    galley: &egui::Galley,
+    origin: egui::Pos2,
+    selection: Selection,
+    char_width: f32,
+    color: Color32,
+) -> Vec<Shape> {
+    std::iter::once(selection)
+        .chain(model.extra_selections.iter().copied())
+        .filter(|s| !s.is_empty())
+        .map(|s| {
+            let char = if s.head > s.anchor {
+                s.head - 1
+            } else {
+                s.head
+            };
+            let rect = char_rect(galley, origin, char, char_width);
+            Shape::rect_filled(
+                Rect::from_min_max(egui::pos2(rect.left(), rect.bottom() - 2.0), rect.max),
+                0.0,
+                color,
+            )
+        })
+        .collect()
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2310,6 +2426,33 @@ struct Colors {
     /// The outline of `match_selection`'s occurrences: `highlight` (Sublime 4215 used it with
     /// Celeste's magenta), else the foreground at half (as with Monokai, which has none).
     highlight: Color32,
+}
+
+/// `block_caret`'s colors: the scheme's `block_caret` (unset: `selection`), `block_caret_border`
+/// (unset: `caret` at half over the fill) and `block_caret_underline` (unset: `caret`); corners
+/// rounded about 2 pixels unless `block_caret_corner_style` is `square`.
+struct BlockCaretColors {
+    fill: Color32,
+    border: Color32,
+    underline: Color32,
+    rounding: f32,
+}
+
+impl BlockCaretColors {
+    fn new(globals: BlockCaretGlobals, colors: &Colors) -> Self {
+        Self {
+            fill: globals.fill.unwrap_or(colors.selection),
+            border: globals
+                .border
+                .unwrap_or_else(|| colors.caret.gamma_multiply(0.5)),
+            underline: globals.underline.unwrap_or(colors.caret),
+            rounding: if globals.corner_style.as_deref() == Some("square") {
+                0.0
+            } else {
+                2.0
+            },
+        }
+    }
 }
 
 /// How a color scheme marks matched brackets or tags: a color and an underline, or (`None`:

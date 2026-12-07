@@ -343,13 +343,16 @@ copy with a probe plugin, "Checking against Sublime itself" in `docs/plugins.md`
     `phase` fades in and out on a cosine of 1060 ms. Blinking restarts when a caret moves. Only the view with the
     focus draws its carets, its gutter highlight and `highlight_line` (none in another group, nor with the find
     panel focused). GUI script: `caret_as_drawn`.
-  - [ ] **4b — `block_caret`**: a box the width of the next char (one char at a line's end, a tab's width
-    unchecked), the row's height (it ignores `caret_extra_*`), drawn under the text: filled with the scheme's
-    `block_caret` (unset: `selection`), bordered with `block_caret_border` (unset: `caret` at half over the fill),
-    corners rounded about 2 px unless `block_caret_corner_style` is `square`. With a selection no box: a 2 px line
-    in `block_caret_underline` (unset: `caret`) under the selected char next to the head (`hello|`: under `o`;
-    reversed: under `h`). Needs the scheme's `block_caret*` globals in the view (syntect's `ThemeSettings` has no
-    field for them: a side table in `SyntaxEngine`).
+  - [x] **4b — `block_caret`** (2026-12-06; `CaretViewModel::block`, the scheme's globals in
+    `SyntaxEngine::block_caret`, a side table as syntect's `ThemeSettings` has no field for them, patched like the
+    other globals; painted by `editor_view::block_caret_shapes` / `block_caret_underlines`): a box the width of the
+    next char as laid out (one char at a line's end; a tab's width as we draw it, unchecked against Sublime), the
+    row's height (it ignores `caret_extra_*`), drawn under the text: filled with the scheme's `block_caret` (unset:
+    `selection`), bordered with `block_caret_border` (unset: `caret` at half over the fill), corners rounded 2 px
+    unless `block_caret_corner_style` is `square`. With a selection no box: a 2 px line in `block_caret_underline`
+    (unset: `caret`) under the selected char next to the head (`hello|`: under `o`; reversed: under `h`), over the
+    selection. Both blink as `caret_style` says. Not in `view.style()` (unchecked whether Sublime's has them).
+    GUI scripts: `block_caret_as_drawn`, `block_caret_in_the_schemes_colors_as_drawn`.
   - [ ] **4c — `hide_pointer_while_typing`** (default true; no effect on macOS): the pointer hides when typing and
     shows again when it moves (screenshots do not show the pointer, so unchecked beyond Sublime's description).
 - [ ] **Phase 5 — Font and layout** (the riskiest: the text's geometry changes): `font_face` and `font_options`

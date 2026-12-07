@@ -383,6 +383,7 @@ fn present_caret(settings: &Settings) -> CaretViewModel {
         width: 1.0 + extra("caret_extra_width", 1.0) + f32::from(u8::from(style == "wide")),
         extra_top: extra("caret_extra_top", 4.0),
         extra_bottom: extra("caret_extra_bottom", 4.0),
+        block: settings.bool("block_caret", false),
     }
 }
 

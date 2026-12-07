@@ -552,6 +552,9 @@ pub struct CaretViewModel {
     /// `caret_extra_top` / `caret_extra_bottom`: pixels past the row's top and bottom.
     pub extra_top: f32,
     pub extra_bottom: f32,
+    /// `block_caret`: a box over the next char (the row's height, `extra_*` and `width` ignored),
+    /// or with a selection a line under its char next to the head.
+    pub block: bool,
 }
 
 impl Default for CaretViewModel {
@@ -561,6 +564,7 @@ impl Default for CaretViewModel {
             width: 2.0,
             extra_top: 4.0,
             extra_bottom: 4.0,
+            block: false,
         }
     }
 }
