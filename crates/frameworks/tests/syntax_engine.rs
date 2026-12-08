@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use codelibre_text::gateways::syntect_syntaxes::SyntectSyntaxes;
-use codelibre_text::syntax_engine::{to_color32, SyntaxEngine};
+use codelibre_text::syntax_engine::{to_color32, BlockCaretGlobals, SyntaxEngine};
 use egui::FontId;
 use entities::symbol::Symbol;
 use tempfile::TempDir;
@@ -438,6 +438,38 @@ fn a_color_scheme_with_a_builtin_name_patches_it() {
         engine.scope_style("Monokai", "comment.line.python")["foreground"],
         "#00aa00",
         "the patch's rule wins"
+    );
+}
+
+#[test]
+fn block_caret_globals_are_kept_and_patched() {
+    let (dir, mut engine) = engine();
+    assert_eq!(engine.block_caret("Monokai"), BlockCaretGlobals::default());
+    write(
+        &dir,
+        "A/Mine.sublime-color-scheme",
+        r##"{ "globals": { "block_caret": "#010203", "block_caret_border": "#040506",
+             "block_caret_corner_style": "square" } }"##,
+    );
+    write(
+        &dir,
+        "User/Mine.sublime-color-scheme",
+        r##"{ "globals": { "block_caret_underline": "#070809" } }"##,
+    );
+    engine.reload(false, &mut Vec::new());
+    assert_eq!(
+        engine.block_caret("Mine"),
+        BlockCaretGlobals {
+            fill: Some(egui::Color32::from_rgb(1, 2, 3)),
+            border: Some(egui::Color32::from_rgb(4, 5, 6)),
+            underline: Some(egui::Color32::from_rgb(7, 8, 9)),
+            corner_style: Some("square".into()),
+        }
+    );
+    assert_eq!(
+        engine.block_caret("Nope"),
+        engine.block_caret("Monokai"),
+        "the default scheme's"
     );
 }
 
