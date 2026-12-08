@@ -1053,3 +1053,55 @@ fn block_caret_in_the_schemes_colors_as_drawn() {
     checks.key(Modifiers::SHIFT, Key::ArrowRight);
     checks.shot("c08_block_caret_scheme_underline");
 }
+
+/// `hide_pointer_while_typing` (`docs/roadmap.md` 4, phase 4c). Pictures do not show the pointer:
+/// the window's last pointer icon is checked instead.
+#[test]
+#[ignore = "draws the window with a GPU; run by hand"]
+fn typing_hides_the_pointer() {
+    let data = tempfile::tempdir().unwrap();
+    let files = tempfile::tempdir().unwrap();
+    write_profile(data.path());
+    let path = files.path().join("p.txt");
+    std::fs::write(&path, "hello\n").unwrap();
+    let mut checks = start(data.path(), vec![path]);
+    let icon = |checks: &Checks| checks.harness.output().platform_output.cursor_icon;
+    checks.hover(500.0, 300.0);
+    assert_eq!(icon(&checks), egui::CursorIcon::Text, "over the text");
+    checks.type_text("x");
+    let hidden = if cfg!(target_os = "macos") {
+        egui::CursorIcon::Text
+    } else {
+        egui::CursorIcon::None
+    };
+    assert_eq!(icon(&checks), hidden, "typing hides it (not on macOS)");
+    checks.key(Modifiers::NONE, Key::ArrowLeft);
+    assert_eq!(icon(&checks), hidden, "until the pointer moves");
+    checks.hover(510.0, 300.0);
+    assert_eq!(icon(&checks), egui::CursorIcon::Text, "moving shows it");
+    checks.key(Modifiers::NONE, Key::Backspace);
+    assert_eq!(icon(&checks), hidden, "deleting is typing too");
+}
+
+#[test]
+#[ignore = "draws the window with a GPU; run by hand"]
+fn the_pointer_stays_when_told_to() {
+    let data = tempfile::tempdir().unwrap();
+    let files = tempfile::tempdir().unwrap();
+    write_profile(data.path());
+    std::fs::write(
+        data.path()
+            .join("Packages/User/Preferences.sublime-settings"),
+        r#"{ "hide_pointer_while_typing": false }"#,
+    )
+    .unwrap();
+    let path = files.path().join("p.txt");
+    std::fs::write(&path, "hello\n").unwrap();
+    let mut checks = start(data.path(), vec![path]);
+    checks.hover(500.0, 300.0);
+    checks.type_text("x");
+    assert_eq!(
+        checks.harness.output().platform_output.cursor_icon,
+        egui::CursorIcon::Text
+    );
+}

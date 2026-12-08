@@ -1850,3 +1850,15 @@ fn the_caret_follows_its_settings() {
     let model = editor_presenter::present(&mut editor, &mut ViewState::default()).unwrap();
     assert!(model.caret.block);
 }
+
+#[test]
+fn typing_hides_the_pointer_unless_told_not_to() {
+    let world = World::new().with_file("/p/a.py", "x = 1\n");
+    let mut editor = world.editor();
+    open(&mut editor, "/p/a.py");
+    let model = editor_presenter::present(&mut editor, &mut ViewState::default()).unwrap();
+    assert!(model.hide_pointer_while_typing, "Sublime's default");
+    editor.set_view_setting("hide_pointer_while_typing", json!(false));
+    let model = editor_presenter::present(&mut editor, &mut ViewState::default()).unwrap();
+    assert!(!model.hide_pointer_while_typing);
+}

@@ -298,6 +298,8 @@ pub struct EditorViewModel {
     pub highlight_line: bool,
     /// How the carets are drawn: `caret_style`, `caret_extra_width`, `_top`, `_bottom`.
     pub caret: CaretViewModel,
+    /// `hide_pointer_while_typing`: typing in the text hides the pointer until it moves.
+    pub hide_pointer_while_typing: bool,
     /// The lines (0-based) of every selection's caret: highlighted as these settings say.
     pub caret_lines: Vec<usize>,
     /// `highlight_gutter`: the gutter of the caret lines gets the line highlight color.

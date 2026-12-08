@@ -353,8 +353,11 @@ copy with a probe plugin, "Checking against Sublime itself" in `docs/plugins.md`
     (unset: `caret`) under the selected char next to the head (`hello|`: under `o`; reversed: under `h`), over the
     selection. Both blink as `caret_style` says. Not in `view.style()` (unchecked whether Sublime's has them).
     GUI scripts: `block_caret_as_drawn`, `block_caret_in_the_schemes_colors_as_drawn`.
-  - [ ] **4c — `hide_pointer_while_typing`** (default true; no effect on macOS): the pointer hides when typing and
-    shows again when it moves (screenshots do not show the pointer, so unchecked beyond Sublime's description).
+  - [x] **4c — `hide_pointer_while_typing`** (2026-12-08; `EditorViewModel::hide_pointer_while_typing`,
+    `editor_view::hide_pointer_while_typing`; default true; no effect on macOS): typing in the focused text (chars,
+    Enter, Tab, Backspace, Delete) hides the pointer (`CursorIcon::None`) until it moves or a button is pressed;
+    one flag for the window. Screenshots do not show the pointer, so unchecked beyond Sublime's description;
+    the GUI scripts `typing_hides_the_pointer` and `the_pointer_stays_when_told_to` check the window's icon.
 - [ ] **Phase 5 — Font and layout** (the riskiest: the text's geometry changes): `font_face` and `font_options`
   (a gateway that finds the system's fonts; egui loads them), `theme_font_options`, `line_padding_top` /
   `line_padding_bottom`, `wrap_width`, `wrap_width_style`, `indent_subsequent_lines`, `draw_centered`, `margin`,

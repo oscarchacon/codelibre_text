@@ -86,6 +86,10 @@
 	// selection's caret as a line under its character next to the caret
 	"block_caret": false,
 
+	// Hides the mouse pointer while typing in a view, until it moves. Has no
+	// effect on macOS
+	"hide_pointer_while_typing": true,
+
 	// relative_line_numbers will draw each line number as the distance from
 	// the current line
 	"relative_line_numbers": false,

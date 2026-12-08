@@ -118,6 +118,8 @@ pub fn show(
     // With several selections (Ctrl+D) the widget only knows the primary one, so typing, deleting
     // and moving the carets go to the use cases too.
     let has_focus = ctx.memory(|m| m.has_focus(id));
+    let typing = has_focus && matches!(text, EditorText::Editable(_)) && ui.input(is_typing);
+    let hide_pointer = hide_pointer_while_typing(&ctx, model, typing);
     let mut key_events = Vec::new();
     // What the widget is about to type (it may open the auto-complete list).
     let mut typed = String::new();
@@ -729,6 +731,10 @@ pub fn show(
             ctx.request_repaint();
         }
     }
+    // After the text widget and the minimap, which set their own pointers.
+    if hide_pointer {
+        ctx.set_cursor_icon(egui::CursorIcon::None);
+    }
 
     // The geometry plugins read (`view.text_to_layout`, `viewport_position`…), and where they
     // asked to scroll to.
@@ -1197,6 +1203,31 @@ fn caret_alpha(blink: CaretBlink, ms: f64) -> (f32, Option<f64>) {
             (alpha as f32, Some(33.0))
         }
     }
+}
+
+/// Whether this frame's input types in the text: chars, or Enter, Tab, Backspace or Delete.
+fn is_typing(input: &egui::InputState) -> bool {
+    input.events.iter().any(|event| match event {
+        Event::Text(text) => !text.is_empty(),
+        Event::Key {
+            key, pressed: true, ..
+        } => matches!(key, Key::Enter | Key::Tab | Key::Backspace | Key::Delete),
+        _ => false,
+    })
+}
+
+/// `hide_pointer_while_typing` (Sublime's default true; none on macOS, as in Sublime): whether
+/// the pointer is hidden this frame. Typing hides it, and it shows again when it moves or a
+/// button is pressed. One flag for the window: whichever view was typed in.
+fn hide_pointer_while_typing(ctx: &egui::Context, model: &EditorViewModel, typing: bool) -> bool {
+    let key = Id::new("pointer_hidden_while_typing");
+    let touched = ctx.input(|i| i.pointer.delta() != Vec2::ZERO || i.pointer.any_pressed());
+    let mut hidden = ctx.data(|d| d.get_temp::<bool>(key)).unwrap_or(false) && !touched;
+    if typing && model.hide_pointer_while_typing && cfg!(not(target_os = "macos")) {
+        hidden = true;
+    }
+    ctx.data_mut(|d| d.insert_temp(key, hidden));
+    hidden && model.hide_pointer_while_typing
 }
 
 /// How visible the carets are now, as `caret_style` makes them blink. Blinking restarts when

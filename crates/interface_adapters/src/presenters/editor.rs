@@ -145,6 +145,7 @@ pub fn present_document(
         line_numbers: settings.bool("line_numbers", true),
         highlight_line: settings.bool("highlight_line", false),
         caret: present_caret(&settings),
+        hide_pointer_while_typing: settings.bool("hide_pointer_while_typing", true),
         caret_lines: caret_lines(doc),
         highlight_gutter: settings.bool("highlight_gutter", true),
         highlight_line_number: settings.bool("highlight_line_number", true),
