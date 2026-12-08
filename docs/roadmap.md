@@ -358,11 +358,44 @@ copy with a probe plugin, "Checking against Sublime itself" in `docs/plugins.md`
     Enter, Tab, Backspace, Delete) hides the pointer (`CursorIcon::None`) until it moves or a button is pressed;
     one flag for the window. Screenshots do not show the pointer, so unchecked beyond Sublime's description;
     the GUI scripts `typing_hides_the_pointer` and `the_pointer_stays_when_told_to` check the window's icon.
-- [ ] **Phase 5 — Font and layout** (the riskiest: the text's geometry changes): `font_face` and `font_options`
-  (a gateway that finds the system's fonts; egui loads them), `theme_font_options`, `line_padding_top` /
-  `line_padding_bottom`, `wrap_width`, `wrap_width_style`, `indent_subsequent_lines`, `draw_centered`, `margin`,
-  `scroll_context_lines`, `scroll_speed`, `minimap_horizontal_scrolling`, `draw_unicode_bidi`. `ViewGeometry`,
-  `drag_select::Rows` and the plugins' `text_to_layout` must keep matching what is drawn.
+- Phase 5 — Font and layout (the riskiest: the text's geometry changes), in six parts, least risky first, each a
+  commit of its own. In every part that changes the layout, `ViewGeometry` (`entities/src/view_geometry.rs`),
+  `drag_select::Rows` and the plugins' `text_to_layout` / `layout_to_text` must keep matching what is drawn: extend
+  `entities/tests/view_geometry.rs` with the new rows and positions, and the GUI script with pictures of them.
+  - [ ] **5a — Scrolling** (the text's geometry does not change): `scroll_context_lines` (lines kept in sight
+    around the caret when a command scrolls to it; today `editor_view` keeps 4 rows), `scroll_speed` (the wheel's
+    multiplier; 0 turns smooth scrolling off in Sublime, check), `minimap_horizontal_scrolling` (the minimap
+    follows the view's horizontal scroll). Check against Sublime how many lines it keeps and how far a wheel
+    step goes.
+  - [ ] **5b — Row height**: `line_padding_top` / `line_padding_bottom` (pixels added above and below each row).
+    Changes `ViewGeometry::line_height` and every row; the caret (`caret_extra_*` count from the padded row or
+    the glyphs: check), `block_caret`'s box and the underlines of phase 3 (now on the row's last pixels, with
+    Sublime's 2 pixels under the glyphs only approximated) must follow. egui's `TextFormat::line_height` may
+    give the room.
+  - [ ] **5c — Wrapping and tabs**: `wrap_width` (columns, 0: the view's width), `wrap_width_style` (Sublime
+    4: `"min"` / `"exact"`, check), `indent_subsequent_lines` (a wrapped line's next rows start at its
+    indentation). Changes `ViewGeometry::rows` / `wrap_columns`, `drag_select::Rows` and the gutter's numbers;
+    with `indent_subsequent_lines` a continuation row starts after a gap, which `layout_to_text` and column
+    drags must skip. Also here: **tabs**. egui lays a tab out as a fixed 4 spaces (`epaint::text::TAB_SIZE`,
+    its `advance_width`), neither `tab_size` nor to the next tab stop (`abc\tdef` puts `def` at column 7, Sublime
+    at 4; `ViewGeometry::tab_width` passes egui's constant on), while `draw_white_space` and the status bar's
+    virtual columns count tab stops of `tab_size`: the layouter must size each tab itself (as
+    `make_room_for_labels` does for labels). And the labels of `draw_unicode_white_space` (phase 2), which
+    `text_to_layout` does not count yet.
+  - [ ] **5d — Horizontal placement**: `margin` (pixels between the gutter and the text, today the widget's
+    fixed 4) and `draw_centered` (the text centered at `wrap_width`, so after 5c). Changes
+    `ViewGeometry::text_origin`, clicks, column drags and where plugins' popups and phantoms go.
+  - [ ] **5e — Fonts**: `font_face`, `font_options` and `theme_font_options` (the interface's). Needs an external
+    system: a gateway trait in `use_cases/src/gateways.rs` that finds the system's fonts by name (the font
+    files), its implementation in `frameworks/src/gateways/`, wired in `compose()`, a fake in `test_support`;
+    `app.rs` loads them into egui's `FontDefinitions` (as it does San Francisco on macOS), again when the
+    setting changes. The riskiest: `ViewGeometry` takes the text as monospace (`em_width` per char), so a
+    proportional font makes it disagree with what is drawn; read positions from the galley there, or document
+    the limit. Of `font_options`, egui can do `no_bold` / `no_italic`; ligatures, `gray_antialias`,
+    `subpixel_antialias`, `no_round` and the rest are probably known limits (check each against egui).
+  - [ ] **5f — `draw_unicode_bidi`**: egui has no bidirectional text (right-to-left runs are laid out left to
+    right). Check what Sublime 4215 does with it on and off; likely a known limit, written down in
+    "Not implemented" unless a crate (`unicode-bidi`) can reorder each row's runs before egui lays them out.
 
 ## 5. Small commands
 
