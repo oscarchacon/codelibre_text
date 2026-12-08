@@ -180,3 +180,20 @@ fn options_are_kept_as_words() {
     assert!(!scheme.options.contains_key("brackets_foreground"));
     assert_eq!(scheme.globals["brackets_foreground"], rgba(255, 0, 0, 255));
 }
+
+#[test]
+fn block_caret_globals_are_read() {
+    let scheme = parse(
+        r##"{ "globals": { "block_caret": "#ff0000", "block_caret_border": "#00ff00",
+             "block_caret_underline": "#0000ff", "block_caret_corner_style": "square" } }"##,
+        "x",
+    )
+    .unwrap();
+    assert_eq!(scheme.globals["block_caret"], rgba(255, 0, 0, 255));
+    assert_eq!(scheme.globals["block_caret_border"], rgba(0, 255, 0, 255));
+    assert_eq!(
+        scheme.globals["block_caret_underline"],
+        rgba(0, 0, 255, 255)
+    );
+    assert_eq!(scheme.options["block_caret_corner_style"], "square");
+}
