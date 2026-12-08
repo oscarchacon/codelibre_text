@@ -42,6 +42,8 @@ pub struct SyntaxEngine {
     syntaxes: SyntaxSet,
     /// Color schemes by file stem (e.g. `Monokai`, `Solarized (dark)`).
     schemes: BTreeMap<String, Theme>,
+    /// The schemes' `block_caret*` globals, which syntect's `ThemeSettings` has no field for.
+    block_carets: HashMap<String, BlockCaretGlobals>,
     caches: HashMap<DocumentId, HighlightCache>,
     /// Scheme of the last paint, so symbol lookups reuse the same caches.
     current_scheme: String,
@@ -54,6 +56,44 @@ pub struct SyntaxEngine {
     context_names: Option<Vec<Vec<String>>>,
     /// Highlighting that panicked (see [`guard`]), for the editor's error log, taken once a frame.
     failures: Vec<String>,
+}
+
+/// A color scheme's `block_caret`, `block_caret_border`, `block_caret_underline` and
+/// `block_caret_corner_style`, unset when it has not them (the view falls back on others).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct BlockCaretGlobals {
+    pub fill: Option<Color32>,
+    pub border: Option<Color32>,
+    pub underline: Option<Color32>,
+    pub corner_style: Option<String>,
+}
+
+impl BlockCaretGlobals {
+    fn from_definition(scheme: &ColorSchemeDefinition) -> Self {
+        let global = |name: &str| {
+            scheme
+                .globals
+                .get(name)
+                .copied()
+                .map(|c| to_color32(to_syntect_color(c)))
+        };
+        Self {
+            fill: global("block_caret"),
+            border: global("block_caret_border"),
+            underline: global("block_caret_underline"),
+            corner_style: scheme.options.get("block_caret_corner_style").cloned(),
+        }
+    }
+
+    /// A patch's globals override the base's.
+    fn merge(&mut self, patch: Self) {
+        self.fill = patch.fill.or(self.fill);
+        self.border = patch.border.or(self.border);
+        self.underline = patch.underline.or(self.underline);
+        if patch.corner_style.is_some() {
+            self.corner_style = patch.corner_style;
+        }
+    }
 }
 
 /// syntect's `ContextId`s are (index of the syntax in the set, index of the context among the
@@ -131,6 +171,7 @@ impl SyntaxEngine {
             paths,
             syntaxes: SyntaxSet::load_defaults_newlines(),
             schemes: BTreeMap::new(),
+            block_carets: HashMap::new(),
             caches: HashMap::new(),
             current_scheme: DEFAULT_SCHEME.to_string(),
             scope_colors: HashMap::new(),
@@ -144,11 +185,16 @@ impl SyntaxEngine {
 
     fn load_builtin_schemes(&mut self, errors: &mut Vec<String>) {
         self.schemes = ThemeSet::load_defaults().themes.into_iter().collect();
+        self.block_carets.clear();
         for (name, source) in builtin_resources::COLOR_SCHEMES {
             match color_scheme_file::parse(source, name) {
                 Ok(definition) => {
                     self.schemes
                         .insert(name.to_string(), to_syntect_theme(&definition));
+                    self.block_carets.insert(
+                        name.to_string(),
+                        BlockCaretGlobals::from_definition(&definition),
+                    );
                 }
                 Err(e) => errors.push(format!("{name}: {e}")),
             }
@@ -217,18 +263,32 @@ impl SyntaxEngine {
                 std::fs::read_to_string(&path)
                     .map_err(|e| e.to_string())
                     .and_then(|source| color_scheme_file::parse(&source, &name))
-                    .map(|definition| to_syntect_theme(&definition))
+                    .map(|definition| {
+                        (
+                            to_syntect_theme(&definition),
+                            BlockCaretGlobals::from_definition(&definition),
+                        )
+                    })
             } else {
-                ThemeSet::get_theme(&path).map_err(|e| e.to_string())
+                ThemeSet::get_theme(&path)
+                    .map(|theme| (theme, BlockCaretGlobals::default()))
+                    .map_err(|e| e.to_string())
             };
             match theme {
                 // Sublime names a color scheme by its file name, and a second file with that name
                 // patches the first (MarkdownEditing's and LSP's Monokai, a user's Monokai): its
                 // globals override and its rules are appended. A `.tmTheme` replaces instead.
-                Ok(theme) => match self.schemes.get_mut(&name) {
-                    Some(base) if json => merge_theme(base, theme),
+                Ok((theme, block_caret)) => match self.schemes.get_mut(&name) {
+                    Some(base) if json => {
+                        merge_theme(base, theme);
+                        self.block_carets
+                            .entry(name)
+                            .or_default()
+                            .merge(block_caret);
+                    }
                     _ => {
-                        self.schemes.insert(name, theme);
+                        self.schemes.insert(name.clone(), theme);
+                        self.block_carets.insert(name, block_caret);
                     }
                 },
                 Err(e) => errors.push(format!("{}: {e}", path.display())),
@@ -241,6 +301,16 @@ impl SyntaxEngine {
     /// The color scheme with that name (or the default one).
     pub fn scheme(&self, name: &str) -> &Theme {
         find_scheme(&self.schemes, name)
+    }
+
+    /// The `block_caret*` globals of the color scheme with that name (or the default one).
+    pub fn block_caret(&self, name: &str) -> BlockCaretGlobals {
+        let name = if self.schemes.contains_key(name) {
+            name
+        } else {
+            DEFAULT_SCHEME
+        };
+        self.block_carets.get(name).cloned().unwrap_or_default()
     }
 
     pub fn scheme_names(&self) -> Vec<String> {

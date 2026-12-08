@@ -991,3 +991,117 @@ fn caret_as_drawn() {
     checks.key(Modifiers::NONE, Key::ArrowRight);
     checks.shot("c01_caret_extra_width_and_bottom");
 }
+
+/// `block_caret` (`docs/roadmap.md` 4, phase 4b), with the scheme's colors when `colors` has some.
+fn block_caret_checks(colors: Option<&str>) -> ([tempfile::TempDir; 2], Checks) {
+    let data = tempfile::tempdir().unwrap();
+    let files = tempfile::tempdir().unwrap();
+    write_profile(data.path());
+    let user = data.path().join("Packages/User");
+    let path = files.path().join("b.txt");
+    std::fs::write(&path, "hello world\nabc\tdef\nW\n").unwrap();
+    std::fs::write(
+        user.join("Preferences.sublime-settings"),
+        r#"{ "block_caret": true, "caret_extra_top": 0, "caret_extra_bottom": 10 }"#,
+    )
+    .unwrap();
+    if let Some(colors) = colors {
+        std::fs::write(user.join("Monokai.sublime-color-scheme"), colors).unwrap();
+    }
+    let checks = start(data.path(), vec![path]);
+    ([data, files], checks)
+}
+
+#[test]
+#[ignore = "draws the window with a GPU; run by hand and look at target/tmp/gui-checks"]
+fn block_caret_as_drawn() {
+    let (_dirs, mut checks) = block_caret_checks(None);
+    // A box over `h` the row's height (`caret_extra_*` ignored), in `selection` with the caret's
+    // color at half as its border, corners rounded.
+    checks.shot("c02_block_caret");
+    // Before the tab: as wide as the tab is drawn.
+    checks.key(Modifiers::NONE, Key::ArrowDown);
+    checks.key(Modifiers::NONE, Key::End);
+    for _ in 0..4 {
+        checks.key(Modifiers::NONE, Key::ArrowLeft);
+    }
+    checks.shot("c03_block_caret_before_a_tab");
+    // At the line's end: one char wide.
+    checks.key(Modifiers::NONE, Key::End);
+    checks.shot("c04_block_caret_at_the_line_end");
+    // A selection: no box, a line in the caret's color under the char next to the head.
+    checks.key(Modifiers::SHIFT, Key::ArrowLeft);
+    checks.key(Modifiers::SHIFT, Key::ArrowLeft);
+    checks.shot("c05_block_caret_reversed_selection_under_e");
+    checks.key(Modifiers::NONE, Key::Home);
+    checks.key(Modifiers::SHIFT, Key::ArrowRight);
+    checks.key(Modifiers::SHIFT, Key::ArrowRight);
+    checks.shot("c06_block_caret_selection_under_b");
+}
+
+#[test]
+#[ignore = "draws the window with a GPU; run by hand and look at target/tmp/gui-checks"]
+fn block_caret_in_the_schemes_colors_as_drawn() {
+    let (_dirs, mut checks) = block_caret_checks(Some(
+        r##"{ "globals": { "block_caret": "#ff8000", "block_caret_border": "#00ff00",
+             "block_caret_underline": "#ff00ff", "block_caret_corner_style": "square" } }"##,
+    ));
+    // An orange box with a green border, square.
+    checks.shot("c07_block_caret_scheme_colors_square");
+    // A magenta line under `e`.
+    checks.key(Modifiers::SHIFT, Key::ArrowRight);
+    checks.key(Modifiers::SHIFT, Key::ArrowRight);
+    checks.shot("c08_block_caret_scheme_underline");
+}
+
+/// `hide_pointer_while_typing` (`docs/roadmap.md` 4, phase 4c). Pictures do not show the pointer:
+/// the window's last pointer icon is checked instead.
+#[test]
+#[ignore = "draws the window with a GPU; run by hand"]
+fn typing_hides_the_pointer() {
+    let data = tempfile::tempdir().unwrap();
+    let files = tempfile::tempdir().unwrap();
+    write_profile(data.path());
+    let path = files.path().join("p.txt");
+    std::fs::write(&path, "hello\n").unwrap();
+    let mut checks = start(data.path(), vec![path]);
+    let icon = |checks: &Checks| checks.harness.output().platform_output.cursor_icon;
+    checks.hover(500.0, 300.0);
+    assert_eq!(icon(&checks), egui::CursorIcon::Text, "over the text");
+    checks.type_text("x");
+    let hidden = if cfg!(target_os = "macos") {
+        egui::CursorIcon::Text
+    } else {
+        egui::CursorIcon::None
+    };
+    assert_eq!(icon(&checks), hidden, "typing hides it (not on macOS)");
+    checks.key(Modifiers::NONE, Key::ArrowLeft);
+    assert_eq!(icon(&checks), hidden, "until the pointer moves");
+    checks.hover(510.0, 300.0);
+    assert_eq!(icon(&checks), egui::CursorIcon::Text, "moving shows it");
+    checks.key(Modifiers::NONE, Key::Backspace);
+    assert_eq!(icon(&checks), hidden, "deleting is typing too");
+}
+
+#[test]
+#[ignore = "draws the window with a GPU; run by hand"]
+fn the_pointer_stays_when_told_to() {
+    let data = tempfile::tempdir().unwrap();
+    let files = tempfile::tempdir().unwrap();
+    write_profile(data.path());
+    std::fs::write(
+        data.path()
+            .join("Packages/User/Preferences.sublime-settings"),
+        r#"{ "hide_pointer_while_typing": false }"#,
+    )
+    .unwrap();
+    let path = files.path().join("p.txt");
+    std::fs::write(&path, "hello\n").unwrap();
+    let mut checks = start(data.path(), vec![path]);
+    checks.hover(500.0, 300.0);
+    checks.type_text("x");
+    assert_eq!(
+        checks.harness.output().platform_output.cursor_icon,
+        egui::CursorIcon::Text
+    );
+}
