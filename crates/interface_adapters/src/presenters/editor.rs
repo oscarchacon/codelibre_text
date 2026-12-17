@@ -6,7 +6,7 @@ use entities::minihtml;
 use entities::settings::Settings;
 use entities::text::line_col;
 use entities::white_space::{
-    drawn_white_space, ControlStyle, UnicodeWhiteSpace, WhiteSpaceOptions,
+    drawn_white_space, ControlCharacters, ControlStyle, UnicodeWhiteSpace, WhiteSpaceOptions,
 };
 use serde_json::{json, Value};
 use std::ops::Range;
@@ -17,9 +17,9 @@ use use_cases::Editor;
 
 use crate::view_models::{
     AnnotationViewModel, AutoCompleteViewModel, CaretBlink, CaretViewModel, CompletionViewModel,
-    EditorViewModel, FoldButtonViewModel, HtmlViewModel, MinimapViewModel, PhantomLayout,
-    PhantomViewModel, PopupViewModel, RegionViewModel, RulerStyle, RulerViewModel, SheetViewModel,
-    Underline,
+    EditorViewModel, FoldButtonViewModel, FontViewModel, HtmlViewModel, MinimapViewModel,
+    PhantomLayout, PhantomViewModel, PopupViewModel, RegionViewModel, RulerStyle, RulerViewModel,
+    SheetViewModel, Underline,
 };
 use crate::view_state::ViewState;
 
@@ -140,8 +140,12 @@ pub fn present_document(
         extra_selections: doc.extra_selections().to_vec(),
         selection_revision: doc.selection_revision(),
         font_size: settings.f32("font_size", 11.0).clamp(4.0, 72.0),
+        font: present_font(&settings),
         tab_size: settings.usize("tab_size", 4).max(1),
         word_wrap: settings.get("word_wrap") == Some(&Value::Bool(true)),
+        wrap_width: settings.usize("wrap_width", 0),
+        wrap_width_min: settings.str("wrap_width_style") == Some("min"),
+        indent_subsequent_lines: settings.bool("indent_subsequent_lines", true),
         line_numbers: settings.bool("line_numbers", true),
         highlight_line: settings.bool("highlight_line", false),
         caret: present_caret(&settings),
@@ -152,6 +156,14 @@ pub fn present_document(
         relative_line_numbers: settings.bool("relative_line_numbers", false)
             && doc.extra_selections().is_empty(),
         scroll_past_end: settings.bool("scroll_past_end", true),
+        scroll_context_lines: settings.usize("scroll_context_lines", 0),
+        scroll_speed: settings.f32("scroll_speed", 1.0).max(0.0),
+        line_padding: (
+            settings.f32("line_padding_top", 0.0).max(0.0),
+            settings.f32("line_padding_bottom", 0.0).max(0.0),
+        ),
+        margin: settings.f32("margin", 4.0).max(0.0),
+        draw_centered: settings.bool("draw_centered", false),
         rulers: present_rulers(&settings),
         white_space: present_white_space(doc, &settings),
         control_characters: control_characters(&settings),
@@ -202,6 +214,7 @@ pub fn present_document(
         minimap: view.show_minimap.then(|| MinimapViewModel {
             always_show_viewport: settings.bool("always_show_minimap_viewport", false),
             draw_border: settings.bool("draw_minimap_border", false),
+            horizontal_scrolling: settings.bool("minimap_horizontal_scrolling", false),
         }),
         mousemap: editor.state().mousemap.clone(),
     })
@@ -388,6 +401,21 @@ fn present_caret(settings: &Settings) -> CaretViewModel {
     }
 }
 
+/// `font_face` and `font_options` (of which only `no_bold` and `no_italic` change what is drawn:
+/// the rest are about antialiasing, ligatures and the system's renderer, which egui has no say in).
+pub(crate) fn present_font(settings: &Settings) -> FontViewModel {
+    let options = settings.strings("font_options");
+    FontViewModel {
+        face: settings
+            .str("font_face")
+            .unwrap_or_default()
+            .trim()
+            .to_string(),
+        no_bold: options.iter().any(|o| o == "no_bold"),
+        no_italic: options.iter().any(|o| o == "no_italic"),
+    }
+}
+
 fn present_rulers(settings: &Settings) -> Vec<RulerViewModel> {
     let style_of = |value: Option<&Value>, default: RulerStyle| match value.and_then(Value::as_str)
     {
@@ -444,7 +472,7 @@ fn present_white_space(doc: &Document, settings: &Settings) -> Vec<usize> {
     )
 }
 
-fn control_characters(settings: &Settings) -> (ControlStyle, UnicodeWhiteSpace) {
+fn control_characters(settings: &Settings) -> ControlCharacters {
     let style = match settings.str("control_character_style") {
         Some("names") => ControlStyle::Names,
         _ => ControlStyle::Hex,
@@ -454,7 +482,11 @@ fn control_characters(settings: &Settings) -> (ControlStyle, UnicodeWhiteSpace) 
         Some("all") => UnicodeWhiteSpace::All,
         _ => UnicodeWhiteSpace::Punctuation,
     };
-    (style, unicode)
+    ControlCharacters {
+        style,
+        unicode_white_space: unicode,
+        bidi: settings.bool("draw_unicode_bidi", true),
+    }
 }
 
 fn present_indent_guides(doc: &Document, settings: &Settings) -> Vec<Guide> {

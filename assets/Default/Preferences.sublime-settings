@@ -13,8 +13,21 @@
 	// base16-ocean.light, InspiredGitHub, Solarized (dark), Solarized (light)).
 	"color_scheme": "Monokai.sublime-color-scheme",
 
+	// The name of an installed font family for the text; empty (or a name no
+	// installed font has): the built-in monospace font
+	"font_face": "",
+
 	// Point size of the editor font
 	"font_size": 11,
+
+	// "no_bold" and "no_italic" draw the color scheme's bold and italic text
+	// regular. Sublime's other options (antialiasing, ligatures, "directwrite",
+	// "gdi", "no_round"...) are accepted and change nothing here.
+	"font_options": [],
+
+	// Font options for the interface's text: Sublime's antialiasing and
+	// ligature options, which change nothing here
+	"theme_font_options": [],
 
 	// Number of columns a tab character occupies
 	"tab_size": 4,
@@ -33,6 +46,25 @@
 
 	// Wrap long lines
 	"word_wrap": false,
+
+	// Set to a value other than 0 to force wrapping at that column rather than
+	// the window width. See "wrap_width_style" for extra options.
+	"wrap_width": 0,
+
+	// Controls how the "wrap_width" setting is applied:
+	// - "constant": Always wrap at exactly the wrap width.
+	// - "min": Wrap at the wrap width or less if there is less space available.
+	"wrap_width_style": "constant",
+
+	// Set to false to prevent word wrapped lines from being indented to the same
+	// level
+	"indent_subsequent_lines": true,
+
+	// Draws text centered in the window rather than left aligned
+	"draw_centered": false,
+
+	// Spacing between the gutter and the text, in pixels
+	"margin": 4,
 
 	// Characters that are considered to separate words (moving by sub-words, `view.classify`)
 	"word_separators": "./\\()\"'-:,.;<>~!@#$%^&*|+=[]{}`~?",
@@ -89,6 +121,12 @@
 	// Hides the mouse pointer while typing in a view, until it moves. Has no
 	// effect on macOS
 	"hide_pointer_while_typing": true,
+
+	// Additional spacing at the top of each line, in pixels
+	"line_padding_top": 0,
+
+	// Additional spacing at the bottom of each line, in pixels
+	"line_padding_bottom": 0,
 
 	// relative_line_numbers will draw each line number as the distance from
 	// the current line
@@ -169,6 +207,9 @@
 	// - "all": Draw codepoints of all non-ascii space characters.
 	"draw_unicode_white_space": "punctuation",
 
+	// Controls whether unicode bidi characters are drawn as codepoints.
+	"draw_unicode_bidi": true,
+
 	// Control characters (or white space if enabled) can be drawn as either hex
 	// or using their abbreviation:
 	// - "hex": Draw characters using their hex encoding, ie. <0xA0>
@@ -198,6 +239,17 @@
 
 	// Allow scrolling past the last line
 	"scroll_past_end": true,
+
+	// The lines kept in sight above and below the caret when a selection
+	// change (a command, the keys, a drag) scrolls to it.
+	"scroll_context_lines": 0,
+
+	// How fast the mouse wheel scrolls: 0 turns smooth scrolling off, less
+	// than 1 scrolls slower, more than 1 faster.
+	"scroll_speed": 1.0,
+
+	// The minimap scrolls sideways with the text.
+	"minimap_horizontal_scrolling": false,
 
 	// Remove trailing white space on save: false / "none", true / "all", or
 	// "not_on_caret" (keep the white space of the line with the caret).

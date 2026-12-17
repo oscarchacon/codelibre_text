@@ -112,10 +112,16 @@ fn tags_without_attributes_processing_instructions_and_other_scopes_have_no_fold
         ("p", LOCAL),
         (" ", TAG),
         (">", END),
-        ("<?", "text.xml meta.tag.preprocessor.xml punctuation.definition.tag.begin.xml"),
+        (
+            "<?",
+            "text.xml meta.tag.preprocessor.xml punctuation.definition.tag.begin.xml",
+        ),
         ("xml", preprocessor),
         (" version=\"1.0\"", "text.xml meta.tag.preprocessor.xml"),
-        ("?>", "text.xml meta.tag.preprocessor.xml punctuation.definition.tag.end.xml"),
+        (
+            "?>",
+            "text.xml meta.tag.preprocessor.xml punctuation.definition.tag.end.xml",
+        ),
         // CSS names tags too, outside any `meta.tag`.
         ("div", "source.css meta.selector.css entity.name.tag.css"),
         (" { color: red }", "source.css meta.property-list.css"),

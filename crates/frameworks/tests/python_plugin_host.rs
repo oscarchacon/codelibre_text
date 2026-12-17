@@ -16,7 +16,7 @@ use codelibre_text::gateways::{
     child_processes::ChildProcesses, curl_downloads::CurlDownloads, file_error_log::FileErrorLog,
     folder_index::FolderIndex, folder_search::FolderSearch, native_dialogs::NativeDialogs,
     os_shell::OsShell, std_file_system::StdFileSystem, syntect_syntaxes::SyntectSyntaxes,
-    system_clipboard::SystemClipboard,
+    system_clipboard::SystemClipboard, system_fonts::SystemFonts,
 };
 use codelibre_text::syntax_engine::SyntaxEngine;
 use entities::command::Command;
@@ -131,6 +131,7 @@ fn editor_with_load_errors(dir: &Path, plugin: &str) -> Option<Editor> {
         downloads: Box::new(CurlDownloads::default()),
         error_log: Box::new(FileErrorLog::new(dir.join("Errors.log"))),
         plugins: Box::new(PythonPluginHost::new(dir.join("Lib").join("python"))),
+        fonts: Box::new(SystemFonts::default()),
     });
     editor.set_event_command_runner(command_controller::run_during_event);
     editor.start(Vec::new());
@@ -3073,7 +3074,8 @@ class ProbeSheetsCommand(sublime_plugin.WindowCommand):
             "html": true,
             "index": [0, 1],
             // A tab is four columns, in the 8 × 16 the view has before it draws.
-            "layout": [48.0, 0.0],
+            // `ab\tc`: the tab goes to its stop at column 4 (as in Sublime).
+            "layout": [32.0, 0.0],
             "back": 3,
             "window": 5,
             "viewport": [0.0, 32.0],

@@ -53,6 +53,7 @@ The editor's business rules, true for any editor regardless of how it is shown:
 | `keymap.rs` | Key combos in Sublime notation, chords, context conditions. |
 | `settings.rs` | Layered settings (defaults → packages → User → syntax → runtime). |
 | `menu.rs`, `command.rs`, `symbol.rs` | Menus, palette entries, command invocations, Goto Symbol entries. |
+| `fonts.rs` | the installed font families `font_face` names |
 | `localization.rs` | Interface translations: catalogs keyed by the English text, gettext plural formulas, choosing the language. |
 
 No I/O, no UI. Tested in `crates/entities/tests/`.
@@ -73,11 +74,12 @@ each module adds the use cases of one area as methods:
 | `project.rs` | folders, folder listing, file index |
 | `search.rs` | Command Palette, Goto Anything (`file`, `:line`, `@symbol`), color scheme and language pickers |
 | `session.rs` | hot exit: save/restore the session, exit confirmation |
+| `fonts.rs` | the installed font families `font_face` names |
 | `localization.rs` | the `language` setting, the language picker, translated messages (`tr`, `tr_args`, `tr_n`) |
 
 **Gateways** (`gateways.rs`) are the traits through which use cases reach the outside world:
 `FileSystemGateway`, `DialogGateway`, `ClipboardGateway`, `ResourceGateway`, `SyntaxGateway`,
-`SessionGateway`, `FileIndexGateway`, `FileSearchGateway`, `ShellGateway`. They are *declared* here and *implemented*
+`SessionGateway`, `FileIndexGateway`, `FileSearchGateway`, `ShellGateway`, `FontGateway` (the installed font families `font_face` names) and others. They are *declared* here and *implemented*
 in the outer circles — that is how an inner circle uses something outer without depending on it.
 
 Use cases are tested with in-memory gateways from `crates/test_support` (`crates/use_cases/tests/`).

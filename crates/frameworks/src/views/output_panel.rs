@@ -7,7 +7,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use egui::text::{CCursor, LayoutJob};
-use egui::{Align, Color32, FontId, Galley, Id, RichText, Sense, TextFormat, Ui};
+use egui::{Align, Color32, FontFamily, Galley, Id, RichText, Sense, TextFormat, Ui};
 use entities::command::Command;
 use entities::menu::{ContextMenuTarget, CONSOLE_INPUT};
 use interface_adapters::controllers::ui_controller::UiEvent;
@@ -17,19 +17,24 @@ use super::context_menu;
 use super::theme::Chrome;
 use crate::input;
 use crate::syntax_engine::SharedSyntaxEngine;
+use crate::views::text_fonts::TextFonts;
 
 /// The panel's text in its syntax's colors (see [`OutputPanelViewModel::highlight`]), from where
-/// the panel starts showing it; None without a syntax.
-pub fn highlighted(engine: &SharedSyntaxEngine, panel: &OutputPanelViewModel) -> Option<LayoutJob> {
+/// the panel starts showing it; None without a syntax. `registered`: the font families egui has.
+pub fn highlighted(
+    engine: &SharedSyntaxEngine,
+    panel: &OutputPanelViewModel,
+    registered: &[FontFamily],
+) -> Option<LayoutJob> {
     let highlight = panel.highlight.as_ref()?;
-    let font = FontId::monospace(panel.font_size);
+    let fonts = TextFonts::of(&panel.font, panel.font_size, registered);
     let mut engine = engine.borrow_mut();
     let whole = engine.layout_job(
         highlight.document,
         &highlight.full_text,
         &highlight.syntax,
         &highlight.color_scheme,
-        font,
+        &fonts,
     );
     let start = highlight.start;
     let sections = whole
@@ -198,7 +203,12 @@ fn lay_out(
         job.append(
             &panel.text,
             0.0,
-            TextFormat::simple(FontId::monospace(panel.font_size), chrome.fg),
+            TextFormat::simple(
+                TextFonts::of(&panel.font, panel.font_size, &ui.fonts(|f| f.families()))
+                    .regular()
+                    .clone(),
+                chrome.fg,
+            ),
         );
         job
     });

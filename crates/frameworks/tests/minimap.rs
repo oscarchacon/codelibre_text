@@ -115,6 +115,7 @@ fn minimap_frame(ctx: &Context, events: Vec<Event>) -> Option<f32> {
                 selection: 0..4,
                 regions: &[],
                 region_colors: &[],
+                scroll_x: 0.0,
             };
             let colors = Colors {
                 background: Color32::BLACK,
@@ -126,6 +127,7 @@ fn minimap_frame(ctx: &Context, events: Vec<Event>) -> Option<f32> {
             let settings = MinimapViewModel {
                 always_show_viewport: true,
                 draw_border: true,
+                horizontal_scrolling: false,
             };
             asked = minimap::show(
                 ui,
@@ -181,6 +183,7 @@ fn editor_frame(ctx: &Context, text: &mut String, events: Vec<Event>) -> Option<
                 selection: 0..0,
                 regions: &[],
                 region_colors: &[],
+                scroll_x: 0.0,
             };
             let colors = Colors {
                 background: Color32::BLACK,
@@ -191,6 +194,7 @@ fn editor_frame(ctx: &Context, text: &mut String, events: Vec<Event>) -> Option<
             let settings = MinimapViewModel {
                 always_show_viewport: false,
                 draw_border: false,
+                horizontal_scrolling: false,
             };
             asked = minimap::show(
                 ui,

@@ -4,7 +4,8 @@
 //! clicking or dragging on it scrolls the text there.
 //!
 //! When the text is taller than the minimap, the minimap scrolls too, in step with the text: at the
-//! top of the text it shows its start, at the bottom its end ([`Geometry`]).
+//! top of the text it shows its start, at the bottom its end ([`Geometry`]). With
+//! `minimap_horizontal_scrolling` it also scrolls sideways with the text ([`Text::scroll_x`]).
 
 use std::ops::Range;
 
@@ -110,6 +111,9 @@ pub struct Text<'a> {
     pub selection: Range<usize>,
     pub regions: &'a [RegionViewModel],
     pub region_colors: &'a [Color32],
+    /// How far the text is scrolled sideways, which the minimap follows
+    /// (`minimap_horizontal_scrolling`; 0 without it).
+    pub scroll_x: f32,
 }
 
 /// Draws the minimap in `area`; returns the text area's new scroll when it was clicked or dragged.
@@ -128,8 +132,12 @@ pub fn show(
     let scroll = geometry.scroll();
     let rows = RowStarts::new(text.galley);
     let shown = scroll / SCALE..(scroll + area.height()) / SCALE;
-    let to_screen =
-        |x: f32, y: f32| egui::pos2(area.left() + x * SCALE, area.top() + y * SCALE - scroll);
+    let to_screen = |x: f32, y: f32| {
+        egui::pos2(
+            area.left() + (x - text.scroll_x) * SCALE,
+            area.top() + y * SCALE - scroll,
+        )
+    };
     let line = (text.row_height * SCALE).max(1.0);
 
     let mut shapes = Vec::new();

@@ -30,7 +30,7 @@ use crate::views::native_menu::{Activation, NativeMenu};
 use crate::views::theme::Chrome;
 use crate::views::{
     context_menu, dialogs, find_panel, input_panel, output_panel, quick_panel, side_bar,
-    status_bar, tabs,
+    status_bar, tabs, text_fonts,
 };
 
 /// What one window shows on screen beyond the editor's state: its panels, side bar, the carets
@@ -153,6 +153,40 @@ pub struct App {
     #[cfg(target_os = "macos")]
     command_states_asked: std::time::Instant,
     visuals_for_scheme: String,
+    /// egui's fonts, with the families of the `font_face`s views have asked for.
+    fonts: TextFontFamilies,
+}
+
+/// The fonts egui has, and the `font_face`s looked up (found or not), so each is looked up once.
+struct TextFontFamilies {
+    definitions: egui::FontDefinitions,
+    looked_up: std::collections::HashSet<String>,
+}
+
+impl TextFontFamilies {
+    /// Registers the `faces` not looked up yet that the system has; egui draws with them from
+    /// the next frame on.
+    fn add<'a>(
+        &mut self,
+        ctx: &egui::Context,
+        editor: &mut Editor,
+        faces: impl IntoIterator<Item = &'a str>,
+    ) {
+        let mut added = false;
+        for face in faces {
+            if face.is_empty() || !self.looked_up.insert(face.to_string()) {
+                continue;
+            }
+            if let Some(files) = editor.font_faces(face) {
+                text_fonts::add_family(&mut self.definitions, face, &files);
+                added = true;
+            }
+        }
+        if added {
+            ctx.set_fonts(self.definitions.clone());
+            ctx.request_repaint();
+        }
+    }
 }
 
 impl App {
@@ -164,8 +198,11 @@ impl App {
     ) -> Self {
         // Ctrl+=/- are the editor's font size commands, not egui's zoom.
         cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
+        #[allow(unused_mut)]
+        let mut definitions = egui::FontDefinitions::default();
         #[cfg(target_os = "macos")]
-        add_key_symbols_font(&cc.egui_ctx);
+        add_key_symbols_font(&mut definitions);
+        cc.egui_ctx.set_fonts(definitions.clone());
         let root = editor.window_ids()[0];
         let windows = HashMap::from([(
             root,
@@ -186,6 +223,10 @@ impl App {
             #[cfg(target_os = "macos")]
             command_states_asked: std::time::Instant::now(),
             visuals_for_scheme: String::new(),
+            fonts: TextFontFamilies {
+                definitions,
+                looked_up: Default::default(),
+            },
         }
     }
 
@@ -587,7 +628,10 @@ impl App {
         }
 
         if let Some(output) = presenters::output_panel::present(&self.editor, view) {
-            let highlighted = output_panel::highlighted(&self.engine, &output);
+            self.fonts
+                .add(ctx, &mut self.editor, [output.font.face.as_str()]);
+            let highlighted =
+                output_panel::highlighted(&self.engine, &output, &ctx.fonts(|f| f.families()));
             egui::TopBottomPanel::bottom("output_panel")
                 .resizable(true)
                 .default_height(180.0)
@@ -643,6 +687,14 @@ impl App {
         }
 
         let groups = presenters::groups::present(&mut self.editor, view);
+        self.fonts.add(
+            ctx,
+            &mut self.editor,
+            groups
+                .iter()
+                .flat_map(|g| &g.editors)
+                .map(|e| e.font.face.as_str()),
+        );
         let hints = presenters::editor::present_hints(&self.editor);
         let selection_sync = &mut window.selection_sync;
         egui::CentralPanel::default()
@@ -1034,8 +1086,7 @@ fn show_document(
 /// system's San Francisco font draws them as its menus do, right after egui's main font, and Apple
 /// Symbols fills in the rest (⇞ ⇟).
 #[cfg(target_os = "macos")]
-fn add_key_symbols_font(ctx: &egui::Context) {
-    let mut fonts = egui::FontDefinitions::default();
+fn add_key_symbols_font(fonts: &mut egui::FontDefinitions) {
     for (name, path, position) in [
         ("san_francisco", "/System/Library/Fonts/SFNS.ttf", 1),
         (
@@ -1057,5 +1108,4 @@ fn add_key_symbols_font(ctx: &egui::Context) {
             list.insert(position.min(list.len()), name.into());
         }
     }
-    ctx.set_fonts(fonts);
 }

@@ -51,20 +51,24 @@ fn the_active_guides_are_those_around_the_caret() {
     assert_eq!(guides(2, &["draw_active_single"]), vec![(2, 4, true)]);
     assert_eq!(
         guides(4, &["draw_active"]),
-        vec![(1, 0, true), (2, 0, true), (3, 0, true), (4, 0, true), (4, 4, true)]
+        vec![
+            (1, 0, true),
+            (2, 0, true),
+            (3, 0, true),
+            (4, 0, true),
+            (4, 4, true)
+        ]
     );
 }
 
 #[test]
 fn blank_lines_take_the_smaller_indentation_around_them() {
     let text = "a:\n\tb\n\n\tc\n\t\t\n\t\td\ne";
-    let lines: Vec<(usize, usize)> = indent_guides(text, 4, 0..100, None, options(&["draw_normal"]))
-        .into_iter()
-        .map(|g| (g.line, g.column))
-        .collect();
-    assert_eq!(
-        lines,
-        vec![(1, 0), (2, 0), (3, 0), (4, 0), (5, 0), (5, 4)]
-    );
+    let lines: Vec<(usize, usize)> =
+        indent_guides(text, 4, 0..100, None, options(&["draw_normal"]))
+            .into_iter()
+            .map(|g| (g.line, g.column))
+            .collect();
+    assert_eq!(lines, vec![(1, 0), (2, 0), (3, 0), (4, 0), (5, 0), (5, 4)]);
     assert!(options(&["solid", "draw_normal"]).solid);
 }
