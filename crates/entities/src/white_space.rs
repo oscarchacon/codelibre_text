@@ -1,7 +1,7 @@
 //! Entities: which white space a view draws (Sublime's `draw_white_space`) and how it shows
 //! control characters and Unicode white space (`control_character_style`,
-//! `draw_unicode_white_space`), as Sublime 4215 draws them (checked 2026-12-02 with a portable
-//! copy, screenshots of each setting).
+//! `draw_unicode_white_space`, `draw_unicode_bidi`), as Sublime 4215 draws them (checked 2026-12-02
+//! and, bidi, 2026-12-17 with a portable copy, screenshots of each setting).
 //!
 //! Positions are chars.
 
@@ -187,12 +187,58 @@ pub enum UnicodeWhiteSpace {
     All,
 }
 
+/// How a view draws control characters, Unicode white space and the Unicode bidi controls.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ControlCharacters {
+    /// `control_character_style`.
+    pub style: ControlStyle,
+    /// `draw_unicode_white_space`.
+    pub unicode_white_space: UnicodeWhiteSpace,
+    /// `draw_unicode_bidi`: the bidi controls drawn as labels; else they are hidden (no room, and
+    /// no effect: Sublime 4215 never reorders text, right-to-left runs included, either way).
+    pub bidi: bool,
+}
+
+impl Default for ControlCharacters {
+    /// Sublime's defaults: hex, `punctuation`, bidi controls drawn.
+    fn default() -> Self {
+        Self {
+            style: ControlStyle::Hex,
+            unicode_white_space: UnicodeWhiteSpace::Punctuation,
+            bidi: true,
+        }
+    }
+}
+
+/// What a view draws for a char.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Drawn {
+    /// A label in place of the char (`<0x07>`, `<NBSP>`).
+    Label(String),
+    /// Nothing, and the char takes no room (a bidi control with `draw_unicode_bidi` false).
+    Hidden,
+}
+
 /// The label a view draws in place of `c`, as Sublime 4215 does: control chars (but tab and line
-/// feed) always, Unicode white space as `unicode` says. `None` for a char drawn as itself.
-pub fn control_label(c: char, style: ControlStyle, unicode: UnicodeWhiteSpace) -> Option<String> {
+/// feed) always, Unicode white space as `unicode_white_space` says, the bidi controls with
+/// `bidi`. `None` for a char drawn as itself, or hidden.
+pub fn control_label(c: char, options: ControlCharacters) -> Option<String> {
+    match drawn_as(c, options) {
+        Some(Drawn::Label(label)) => Some(label),
+        _ => None,
+    }
+}
+
+/// What a view draws for `c` instead of the char itself; `None` for a char drawn as itself.
+pub fn drawn_as(c: char, options: ControlCharacters) -> Option<Drawn> {
     let control = (c < ' ' && c != '\t' && c != '\n') || ('\u{7f}'..='\u{9f}').contains(&c);
+    let bidi = is_bidi_control(c);
+    if bidi && !options.bidi {
+        return Some(Drawn::Hidden);
+    }
     let shown = control
-        || match unicode {
+        || bidi
+        || match options.unicode_white_space {
             UnicodeWhiteSpace::None => false,
             UnicodeWhiteSpace::Punctuation => is_punctuation_space(c),
             UnicodeWhiteSpace::All => is_punctuation_space(c) || c == '\u{3000}',
@@ -200,27 +246,38 @@ pub fn control_label(c: char, style: ControlStyle, unicode: UnicodeWhiteSpace) -
     if !shown {
         return None;
     }
-    let name = match style {
+    let name = match options.style {
         ControlStyle::Names => name_of(c),
         ControlStyle::Hex => None,
     };
-    Some(match name {
+    Some(Drawn::Label(match name {
         Some(name) => format!("<{name}>"),
-        None => format!("<0x{:02x}>", c as u32),
-    })
+        // An even number of hex digits: `<0x07>`, `<0x061c>`, `<0x200b>`.
+        None => {
+            let hex = format!("{:x}", c as u32);
+            let pad = if hex.len() % 2 == 1 { "0" } else { "" };
+            format!("<0x{pad}{hex}>")
+        }
+    }))
 }
 
-/// The labels of the chars of `text` drawn as labels, by char.
-pub fn control_labels(
-    text: &str,
-    style: ControlStyle,
-    unicode: UnicodeWhiteSpace,
-) -> Vec<(usize, String)> {
+/// The chars of `text` drawn other than as themselves, by char.
+pub fn control_labels(text: &str, options: ControlCharacters) -> Vec<(usize, Drawn)> {
     text.chars()
         .enumerate()
         .filter(|&(_, c)| (c < ' ' && c != '\n' && c != '\t') || c >= '\u{7f}')
-        .filter_map(|(i, c)| Some((i, control_label(c, style, unicode)?)))
+        .filter_map(|(i, c)| Some((i, drawn_as(c, options)?)))
         .collect()
+}
+
+/// The Unicode bidi controls `draw_unicode_bidi` is about (Sublime 4215 labels these twelve): the
+/// Arabic letter mark, the left-to-right and right-to-left marks, the embeddings, overrides and
+/// isolates and their ends.
+pub fn is_bidi_control(c: char) -> bool {
+    matches!(
+        c,
+        '\u{61c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+    )
 }
 
 fn is_punctuation_space(c: char) -> bool {
@@ -237,8 +294,9 @@ fn is_punctuation_space(c: char) -> bool {
     )
 }
 
-/// Abbreviations: the ASCII control codes' and C1's, and Unicode white space's (`NBSP`, `ZWS` and
-/// `FWSP` as Sublime 4215 writes them; the others by the same pattern, not checked).
+/// Abbreviations: the ASCII control codes' and C1's, Unicode white space's (`NBSP`, `ZWS` and
+/// `FWSP` as Sublime 4215 writes them; the others by the same pattern, not checked) and the bidi
+/// controls' (all twelve checked).
 fn name_of(c: char) -> Option<&'static str> {
     const C0: [&str; 32] = [
         "NUL", "SOH", "STX", "ETX", "EOT", "ENQ", "ACK", "BEL", "BS", "HT", "LF", "VT", "FF", "CR",
@@ -277,6 +335,18 @@ fn name_of(c: char) -> Option<&'static str> {
         '\u{205f}' => "MMSP",
         '\u{2060}' => "WJ",
         '\u{3000}' => "FWSP",
+        '\u{61c}' => "ALM",
+        '\u{200e}' => "LRM",
+        '\u{200f}' => "RLM",
+        '\u{202a}' => "LRE",
+        '\u{202b}' => "RLE",
+        '\u{202c}' => "PDF",
+        '\u{202d}' => "LRO",
+        '\u{202e}' => "RLO",
+        '\u{2066}' => "LRI",
+        '\u{2067}' => "RLI",
+        '\u{2068}' => "FSI",
+        '\u{2069}' => "PDI",
         '\u{feff}' => "ZWNBSP",
         _ => return None,
     })

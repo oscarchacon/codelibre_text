@@ -32,7 +32,7 @@ use gateways::{
     file_error_log::FileErrorLog, folder_index::FolderIndex, folder_search::FolderSearch,
     native_dialogs::NativeDialogs, os_shell::OsShell, python_plugin_host::PythonPluginHost,
     std_file_system::StdFileSystem, syntect_syntaxes::SyntectSyntaxes,
-    system_clipboard::SystemClipboard,
+    system_clipboard::SystemClipboard, system_fonts::SystemFonts,
 };
 use syntax_engine::{SharedSyntaxEngine, SyntaxEngine};
 
@@ -66,6 +66,7 @@ pub fn compose(paths: Vec<PathBuf>, ctx: egui::Context) -> (Editor, ViewState, S
         processes: Box::new(ChildProcesses::default().with_waker(waker.clone())),
         downloads: Box::new(CurlDownloads::default().with_waker(waker)),
         error_log: Box::new(error_log),
+        fonts: Box::new(SystemFonts::default()),
     };
     let mut editor = Editor::new(gateways);
     editor.set_event_command_runner(command_controller::run_during_event);

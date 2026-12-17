@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use codelibre_text::gateways::syntect_syntaxes::SyntectSyntaxes;
 use codelibre_text::syntax_engine::{to_color32, BlockCaretGlobals, SyntaxEngine};
+use codelibre_text::views::text_fonts::TextFonts;
 use egui::FontId;
 use entities::symbol::Symbol;
 use tempfile::TempDir;
@@ -33,8 +34,8 @@ fn write(dir: &TempDir, relative: &str, contents: &str) {
     fs::write(path, contents).unwrap();
 }
 
-fn font() -> FontId {
-    FontId::monospace(14.0)
+fn font() -> TextFonts {
+    TextFonts::plain(FontId::monospace(14.0))
 }
 
 // ----- scopes --------------------------------------------------------------------------------------
@@ -533,7 +534,7 @@ fn styles_for_plugins_come_from_the_scheme_rules() {
 fn layout_jobs_cover_the_whole_text_with_several_colors() {
     let (_dir, mut engine) = engine();
     let text = "fn main() {\n    let x = \"hi\"; // note\n}\n";
-    let job = engine.layout_job(1, text, "Rust", "Monokai", font());
+    let job = engine.layout_job(1, text, "Rust", "Monokai", &font());
     assert_eq!(job.text, text);
     let mut end = 0;
     for section in &job.sections {
@@ -550,9 +551,56 @@ fn layout_jobs_cover_the_whole_text_with_several_colors() {
 }
 
 #[test]
+fn italic_text_takes_the_italic_face_unless_font_options_say_no_italic() {
+    let (_dir, mut engine) = engine();
+    // Monokai's `storage.type` (`fn`) is italic.
+    let text = "fn main() {}\n";
+    let mut definitions = egui::FontDefinitions::default();
+    let file = |byte| use_cases::gateways::FontFile {
+        bytes: vec![byte],
+        index: 0,
+    };
+    codelibre_text::views::text_fonts::add_family(
+        &mut definitions,
+        "Mono",
+        &use_cases::gateways::FontFaces {
+            regular: file(1),
+            bold: None,
+            italic: Some(file(2)),
+            bold_italic: None,
+        },
+    );
+    let families: Vec<_> = definitions.families.keys().cloned().collect();
+    let fonts = |no_italic| {
+        let model = interface_adapters::view_models::FontViewModel {
+            face: "Mono".into(),
+            no_bold: false,
+            no_italic,
+        };
+        TextFonts::of(&model, 14.0, &families)
+    };
+    let mut first = |fonts: &TextFonts| {
+        let job = engine.layout_job(1, text, "Rust", "Monokai", fonts);
+        let section = &job.sections[0];
+        assert_eq!(&text[section.byte_range.clone()], "fn");
+        (
+            section.format.font_id.family.to_string(),
+            section.format.italics,
+        )
+    };
+    assert_eq!(
+        first(&fonts(false)),
+        ("font_face:Mono:italic".into(), false)
+    );
+    assert_eq!(first(&fonts(true)), ("font_face:Mono".into(), false));
+    // The default font has no italic face: egui slants it.
+    assert_eq!(first(&font()), ("Monospace".into(), true));
+}
+
+#[test]
 fn plain_text_is_one_uncolored_section() {
     let (_dir, mut engine) = engine();
-    let job = engine.layout_job(1, "just text", "Plain Text", "Monokai", font());
+    let job = engine.layout_job(1, "just text", "Plain Text", "Monokai", &font());
     assert_eq!(job.sections.len(), 1);
     assert_eq!(job.sections[0].byte_range, 0..9);
 }
@@ -562,11 +610,11 @@ fn incremental_highlighting_matches_a_fresh_highlight() {
     let (dir, mut engine) = engine();
     let before = "fn a() {}\nfn b() {}\nfn c() {}\n";
     let after = "fn a() {}\n/* opened\nfn b() {}\nfn c() {}\n";
-    engine.layout_job(7, before, "Rust", "Monokai", font());
-    let incremental = engine.layout_job(7, after, "Rust", "Monokai", font());
+    engine.layout_job(7, before, "Rust", "Monokai", &font());
+    let incremental = engine.layout_job(7, after, "Rust", "Monokai", &font());
 
     let mut fresh_engine = engine_in(&dir);
-    let fresh = fresh_engine.layout_job(7, after, "Rust", "Monokai", font());
+    let fresh = fresh_engine.layout_job(7, after, "Rust", "Monokai", &font());
     assert_eq!(incremental.sections, fresh.sections);
 }
 
@@ -574,8 +622,8 @@ fn incremental_highlighting_matches_a_fresh_highlight() {
 fn changing_the_color_scheme_recolors() {
     let (_dir, mut engine) = engine();
     let text = "fn main() {}";
-    let dark = engine.layout_job(1, text, "Rust", "Monokai", font());
-    let light = engine.layout_job(1, text, "Rust", "Daylight", font());
+    let dark = engine.layout_job(1, text, "Rust", "Monokai", &font());
+    let light = engine.layout_job(1, text, "Rust", "Daylight", &font());
     assert_ne!(dark.sections, light.sections);
 }
 

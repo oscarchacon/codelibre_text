@@ -9,7 +9,7 @@ gives the commands (every `"command"` of the Windows keymap and mousemap, the me
 macros, and every `*Command` class of its `.py` files) and the settings (the keys of `Preferences.sublime-settings`).
 A command counts as handled when its name is a string literal in `crates/*/src` (outside tests; checked by hand
 against the controllers) or a command class in `assets/python`; a setting, when its key is a string literal there
-(by hand: `theme` and `margin` match other things and are not read; `auto_match_enabled` is read by the keymaps'
+(by hand: `theme` matches other things and is not read; `auto_match_enabled` is read by the keymaps'
 contexts). The first count, on 2026-10-26 by a looser method, was 88 / 287 commands and 17 / 200 settings.
 
 Totals: **181 / 285** commands handled, **74 / 200** settings read (on 2026-12-02; on 2026-11-30, before the encodings: 178 and 50).
@@ -65,9 +65,11 @@ since 2026-12-02 the status bar's selection description and the window title (`s
 - Display (roadmap 4; phase 2, the painting, done 2026-12-02; phase 3, `match_brackets` and its `_angle`, `_braces`,
   `_content`, `_square`, `match_tags` and `match_selection`, and phase 4a, `caret_style` and `caret_extra_*`,
   2026-12-03; phase 4b, `block_caret`, 2026-12-06; phase 4c, `hide_pointer_while_typing`, 2026-12-08; phase 5a,
-  `scroll_context_lines`, `scroll_speed` and `minimap_horizontal_scrolling`, 2026-12-17):
-  `font_face`, `font_options`, `theme_font_options`, `draw_unicode_bidi`, `line_padding_top/bottom`, `wrap_width`,
-  `wrap_width_style`, `indent_subsequent_lines`, `margin`, `draw_centered` (phase 5).
+  `scroll_context_lines`, `scroll_speed` and `minimap_horizontal_scrolling`, phase 5b, `line_padding_top/bottom`,
+  phase 5c, `wrap_width`, `wrap_width_style` and `indent_subsequent_lines`, phase 5d, `margin` and
+  `draw_centered`, phase 5e, `font_face`, `font_options` (`no_bold`, `no_italic`; the rest are known
+  limits) and `theme_font_options` (known limits only), and phase 5f, `draw_unicode_bidi`, 2026-12-17):
+  none left.
 - Status bar and title (roadmap 4): none left (`show_encoding`, `show_line_endings`, `show_syntax` and
   `show_indentation` done 2026-12-01; `show_line_column`, `selection_description_column_type`, `show_full_path` and
   `show_rel_path` 2026-12-02).

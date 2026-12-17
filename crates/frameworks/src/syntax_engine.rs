@@ -12,6 +12,7 @@ use std::rc::Rc;
 use std::str::FromStr;
 
 use crate::sublime_syntax::SyntaxFiles;
+use crate::views::text_fonts::TextFonts;
 use egui::text::{LayoutJob, LayoutSection, TextFormat};
 use egui::{Color32, FontId, Stroke};
 use entities::document::DocumentId;
@@ -699,8 +700,9 @@ impl SyntaxEngine {
         text: &str,
         syntax: &str,
         scheme: &str,
-        font: FontId,
+        fonts: &TextFonts,
     ) -> LayoutJob {
+        let font = fonts.regular().clone();
         if self.current_scheme != scheme {
             self.current_scheme = scheme.to_string();
         }
@@ -733,13 +735,17 @@ impl SyntaxEngine {
         let mut offset = 0;
         for line in &cache.lines {
             for (range, style) in &line.spans {
+                let (font_id, italics) = fonts.styled(
+                    style.font_style.contains(FontStyle::BOLD),
+                    style.font_style.contains(FontStyle::ITALIC),
+                );
                 job.sections.push(LayoutSection {
                     leading_space: 0.0,
                     byte_range: offset + range.start..offset + range.end,
                     format: TextFormat {
-                        font_id: font.clone(),
+                        font_id,
                         color: to_color32(style.foreground),
-                        italics: style.font_style.contains(FontStyle::ITALIC),
+                        italics,
                         underline: if style.font_style.contains(FontStyle::UNDERLINE) {
                             Stroke::new(1.0_f32, to_color32(style.foreground))
                         } else {

@@ -94,7 +94,7 @@ Keep Clean Architecture names: Entities, Use Cases, Controllers, Presenters, Vie
 - Multiple selections (Ctrl+D, Alt+F3 `find_all_under`, Ctrl+Alt+Up/Down `select_lines`, Ctrl+Shift+L
   `split_selection_into_lines`; commands set them with `Document::set_selections`): the widget only knows the primary one (`Document::selection`); `extra_selections` are painted
   by `editor_view.rs`, whose typing/delete/caret keys become `UiEvent::{TypedAtSelections, DeleteAtSelections, MoveCarets}`
-  → `Document::edit_all`; with extras, caret keys no binding takes (Up/Down, Page Up/Down, Shift…) are `move` / `move_to` on all of them (`command_controller::moves_every_selection`, each keeping a goal column: `Document::goal_column`, Sublime's `xpos`). Up/Down and column drags go by the rows drawn (`drag_select::Rows` from `ViewGeometry`: a wrapped line has several, columns count from the row's start). Any other caret move (a plain click, a command's `set_selection`) drops the extras.
+  → `Document::edit_all`; with extras, caret keys no binding takes (Up/Down, Page Up/Down, Shift…) are `move` / `move_to` on all of them (`command_controller::moves_every_selection`, each keeping a goal column: `Document::goal_column`, Sublime's `xpos`). Up/Down and column drags go by the rows drawn (`drag_select::Rows` from `ViewGeometry`: a wrapped line has several, columns count from the view's left: an indented row's from its `indent_subsequent_lines` indent). Any other caret move (a plain click, a command's `set_selection`) drops the extras.
   `set_selections` merges overlapping ones as Sublime does (`selection::add_region` / `subtract_region`; mouse
   drags' selections: `entities::drag_select`). Mouse gestures (Ctrl/Cmd + click, Alt + click, column drags:
   `mouse_controller::press_action`, by the mousemaps: ours, then every package's, `User` last; `entities::mousemap`) are
@@ -114,6 +114,9 @@ Keep Clean Architecture names: Entities, Use Cases, Controllers, Presenters, Vie
 - Lines of dots or short dashes (indent guides, rulers): `editor_view::vertical_line`, a mesh of rectangles; egui's
   `Shape::dashed_line` and 1-pixel `rect_filled`s fade away with anti-aliasing. Guides and white space marks are
   painted over the text (the widget paints the selection over the background shapes).
+- `font_face`: `app.rs` registers each named family as egui families `font_face:<name>` (`:bold`, `:italic`,
+  `:bold_italic`) from the frame after a view asks (`views/text_fonts.rs`); egui panics on a family it lacks, so views take
+  fonts from `TextFonts::of` (which checks `ctx.fonts(|f| f.families())`), never a bare `FontFamily::Name`.
 - Default fonts lack ▸ ▾ ● ✕; draw shapes or use `×`. On macOS shortcuts show as ⇧+⌘+P (`KeyCombo::display`); `app.rs` adds the
   system's San Francisco (and Apple Symbols) font for ⌘ ⇧ ⌥ ⌃ ⎋ ⌫, which egui's fonts lack or draw thin.
 - `persist_setting` re-serializes the user's `Preferences.sublime-settings` (comments are lost), as Sublime does.
@@ -161,7 +164,7 @@ Keep Clean Architecture names: Entities, Use Cases, Controllers, Presenters, Vie
   (`check_installed_packages`); `install_package_control` downloads Package Control there with `curl`.
 
 ## Pending work (read before starting new features)
-- `docs/roadmap.md` — what to do next, in order (multiple cursors, the find panel toggles, multi-selected tabs and encodings done; display settings next, in five phases: phases 1 and 2, the status bar, the title and the painting, done 2026-12-02, phase 3, matching brackets, tags and the selection, phase 4a, the caret's shape and blinking, 2026-12-03, phase 4b, `block_caret`, 2026-12-06, and phase 4c, `hide_pointer_while_typing`, 2026-12-08; phase 5, font and layout, in six parts: 5a scrolling done 2026-12-17 (`views/scrolling.rs`), 5b row height next, 5c wrapping and tabs, 5d horizontal placement, 5e fonts, 5f `draw_unicode_bidi`).
+- `docs/roadmap.md` — what to do next, in order (multiple cursors, the find panel toggles, multi-selected tabs and encodings done; display settings done, in five phases: phases 1 and 2, the status bar, the title and the painting, done 2026-12-02, phase 3, matching brackets, tags and the selection, phase 4a, the caret's shape and blinking, 2026-12-03, phase 4b, `block_caret`, 2026-12-06, and phase 4c, `hide_pointer_while_typing`, 2026-12-08; phase 5, font and layout, in six parts: 5a scrolling, 5b row height, 5c wrapping and tabs, 5d horizontal placement, 5e fonts and 5f `draw_unicode_bidi` (the bidi controls as labels, `entities::white_space`) done 2026-12-17 (`views/scrolling.rs`, `views/row_padding.rs`, `views/text_layout.rs`, `views/text_fonts.rs`, `gateways/system_fonts.rs`); point 5, small commands, next).
 - `docs/plugins.md` — Python plugins: phases A, B and C done; phase B's core (call ids, timers, view events, quick / input panels,
   dialogs, resources, scratch views, output panels and their results, build systems, the input panel's view, statuses
   and regions drawn, query_context, command hooks, input handlers, command metadata, projects); clones, windows,

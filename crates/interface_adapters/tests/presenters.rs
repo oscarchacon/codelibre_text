@@ -7,14 +7,14 @@ use entities::find::FindOptions;
 use entities::keymap::{Binding, KeyCombo};
 use entities::menu::MenuItem;
 use entities::selection::Selection;
-use entities::white_space::{ControlStyle, UnicodeWhiteSpace};
+use entities::white_space::{ControlCharacters, ControlStyle, UnicodeWhiteSpace};
 use interface_adapters::presenters::{
     dialogs, editor as editor_presenter, find_panel, menu, output_panel, quick_panel, side_bar,
     status_bar, tabs, window,
 };
 use interface_adapters::view_models::{
-    CaretBlink, CaretViewModel, DialogViewModel, FoldButtonViewModel, MinimapViewModel, RulerStyle,
-    RulerViewModel, TreeRowKind,
+    CaretBlink, CaretViewModel, DialogViewModel, FoldButtonViewModel, FontViewModel,
+    MinimapViewModel, RulerStyle, RulerViewModel, TreeRowKind,
 };
 use interface_adapters::view_state::{QuickPanel, ViewState};
 use serde_json::json;
@@ -1055,7 +1055,11 @@ fn the_view_gets_the_white_space_guides_and_gutter_settings() {
     assert!(!model.solid_guides && !model.dimmed);
     assert_eq!(
         model.control_characters,
-        (ControlStyle::Hex, UnicodeWhiteSpace::Punctuation)
+        ControlCharacters {
+            style: ControlStyle::Hex,
+            unicode_white_space: UnicodeWhiteSpace::Punctuation,
+            bidi: true,
+        }
     );
 
     let world = World::new().with_preferences(json!({
@@ -1065,6 +1069,7 @@ fn the_view_gets_the_white_space_guides_and_gutter_settings() {
         "highlight_gutter": false,
         "control_character_style": "names",
         "draw_unicode_white_space": "all",
+        "draw_unicode_bidi": false,
         "fold_style": "scope_only",
     }));
     let mut editor = editor_with_text(&world, text, Selection::caret(5));
@@ -1074,7 +1079,11 @@ fn the_view_gets_the_white_space_guides_and_gutter_settings() {
     assert!(model.relative_line_numbers && !model.highlight_gutter);
     assert_eq!(
         model.control_characters,
-        (ControlStyle::Names, UnicodeWhiteSpace::All)
+        ControlCharacters {
+            style: ControlStyle::Names,
+            unicode_white_space: UnicodeWhiteSpace::All,
+            bidi: false,
+        }
     );
     // No folding by indentation, the only folding there is.
     assert_eq!(model.fold_buttons, None);
@@ -1160,6 +1169,99 @@ fn scrolling_follows_its_settings() {
     assert_eq!(model.scroll_context_lines, 3);
     assert_eq!(model.scroll_speed, 0.0, "never backwards");
     assert!(model.minimap.unwrap().horizontal_scrolling);
+}
+
+#[test]
+fn the_font_follows_font_face_and_font_options() {
+    let world = World::new();
+    let mut editor = world.editor();
+    let model = editor_presenter::present(&mut editor, &mut ViewState::default()).unwrap();
+    assert_eq!(model.font, FontViewModel::default(), "the default font");
+
+    let world = World::new().with_preferences(json!({
+        "font_face": " Consolas ",
+        "font_options": ["gray_antialias", "no_italic", "no_bold", "ss01"],
+    }));
+    let mut editor = world.editor();
+    let model = editor_presenter::present(&mut editor, &mut ViewState::default()).unwrap();
+    assert_eq!(
+        model.font,
+        FontViewModel {
+            face: "Consolas".into(),
+            no_bold: true,
+            no_italic: true,
+        }
+    );
+}
+
+#[test]
+fn margin_and_centering_follow_their_settings() {
+    let world = World::new();
+    let mut editor = world.editor();
+    let model = editor_presenter::present(&mut editor, &mut ViewState::default()).unwrap();
+    assert_eq!(
+        (model.margin, model.draw_centered),
+        (4.0, false),
+        "Sublime's defaults"
+    );
+
+    let world = World::new().with_preferences(json!({ "margin": 30, "draw_centered": true }));
+    let mut editor = world.editor();
+    let model = editor_presenter::present(&mut editor, &mut ViewState::default()).unwrap();
+    assert_eq!((model.margin, model.draw_centered), (30.0, true));
+
+    let world = World::new().with_preferences(json!({ "margin": -5 }));
+    let mut editor = world.editor();
+    let model = editor_presenter::present(&mut editor, &mut ViewState::default()).unwrap();
+    assert_eq!(model.margin, 0.0, "not into the gutter");
+}
+
+#[test]
+fn wrapping_follows_its_settings() {
+    let world = World::new();
+    let mut editor = world.editor();
+    let model = editor_presenter::present(&mut editor, &mut ViewState::default()).unwrap();
+    assert_eq!(
+        (
+            model.wrap_width,
+            model.wrap_width_min,
+            model.indent_subsequent_lines
+        ),
+        (0, false, true),
+        "Sublime's defaults"
+    );
+
+    let world = World::new().with_preferences(json!({
+        "wrap_width": 80,
+        "wrap_width_style": "min",
+        "indent_subsequent_lines": false,
+    }));
+    let mut editor = world.editor();
+    let model = editor_presenter::present(&mut editor, &mut ViewState::default()).unwrap();
+    assert_eq!(
+        (
+            model.wrap_width,
+            model.wrap_width_min,
+            model.indent_subsequent_lines
+        ),
+        (80, true, false)
+    );
+}
+
+#[test]
+fn line_padding_follows_its_settings() {
+    let world = World::new();
+    let mut editor = world.editor();
+    let model = editor_presenter::present(&mut editor, &mut ViewState::default()).unwrap();
+    assert_eq!(model.line_padding, (0.0, 0.0), "Sublime's defaults");
+
+    let world = World::new().with_preferences(json!({
+        "line_padding_top": 12,
+        "line_padding_bottom": -3,
+    }));
+    let mut editor = world.editor();
+    let model = editor_presenter::present(&mut editor, &mut ViewState::default()).unwrap();
+    assert_eq!(model.line_padding, (12.0, 0.0), "never negative");
 }
 
 #[test]

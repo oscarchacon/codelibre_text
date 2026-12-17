@@ -70,6 +70,7 @@ pub fn present(editor: &Editor, view: &mut ViewState) -> Option<OutputPanelViewM
         },
         text: text[start..].to_string(),
         font_size: settings.f32("font_size", 11.0),
+        font: super::editor::present_font(&settings),
         word_wrap: settings.bool("word_wrap", true),
         first_line,
         first_char: text[..start].chars().count(),

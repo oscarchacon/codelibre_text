@@ -1,6 +1,6 @@
 //! Tests for `entities::white_space`: what Sublime 4215 drew for each `draw_white_space`,
-//! `control_character_style` and `draw_unicode_white_space` (screenshots of a portable copy on
-//! this text, 2026-12-02).
+//! `control_character_style`, `draw_unicode_white_space` (screenshots of a portable copy on
+//! this text, 2026-12-02) and `draw_unicode_bidi` (2026-12-17).
 
 use entities::selection::Selection;
 use entities::white_space::*;
@@ -82,7 +82,16 @@ fn later_options_override_earlier_ones_and_suffixes_pick_tabs_or_spaces() {
 fn control_characters_are_labels_in_hex_or_by_name() {
     use ControlStyle::*;
     use UnicodeWhiteSpace as U;
-    let label = |c, style, unicode| control_label(c, style, unicode);
+    let label = |c, style, unicode_white_space| {
+        control_label(
+            c,
+            ControlCharacters {
+                style,
+                unicode_white_space,
+                bidi: true,
+            },
+        )
+    };
     assert_eq!(
         label('\u{7}', Hex, U::Punctuation).as_deref(),
         Some("<0x07>")
@@ -110,7 +119,68 @@ fn control_characters_are_labels_in_hex_or_by_name() {
 
     let text = "a\u{a0}b\u{7}é";
     assert_eq!(
-        control_labels(text, Hex, U::Punctuation),
-        vec![(1, "<0xa0>".to_string()), (3, "<0x07>".to_string())]
+        control_labels(text, ControlCharacters::default()),
+        vec![
+            (1, Drawn::Label("<0xa0>".to_string())),
+            (3, Drawn::Label("<0x07>".to_string()))
+        ]
+    );
+}
+
+#[test]
+fn bidi_controls_are_labels_unless_draw_unicode_bidi_is_off() {
+    // Sublime 4215 on `a\u{202e}b\u{202c}c`, `l\u{200e}m\u{200f}n\u{61c}o`…: each of the twelve a
+    // label, in hex or by name, whatever `draw_unicode_white_space` says.
+    let bidi = [
+        ('\u{61c}', "ALM"),
+        ('\u{200e}', "LRM"),
+        ('\u{200f}', "RLM"),
+        ('\u{202a}', "LRE"),
+        ('\u{202b}', "RLE"),
+        ('\u{202c}', "PDF"),
+        ('\u{202d}', "LRO"),
+        ('\u{202e}', "RLO"),
+        ('\u{2066}', "LRI"),
+        ('\u{2067}', "RLI"),
+        ('\u{2068}', "FSI"),
+        ('\u{2069}', "PDI"),
+    ];
+    let hex = ControlCharacters {
+        unicode_white_space: UnicodeWhiteSpace::None,
+        ..ControlCharacters::default()
+    };
+    let names = ControlCharacters {
+        style: ControlStyle::Names,
+        ..ControlCharacters::default()
+    };
+    let off = ControlCharacters {
+        bidi: false,
+        ..ControlCharacters::default()
+    };
+    for (c, name) in bidi {
+        assert!(is_bidi_control(c), "{c:?}");
+        // An even number of hex digits, as Sublime writes them.
+        let hex_label = if c == '\u{61c}' {
+            "<0x061c>".to_string()
+        } else {
+            format!("<0x{:x}>", c as u32)
+        };
+        assert_eq!(control_label(c, hex), Some(hex_label), "{c:?}");
+        assert_eq!(control_label(c, names), Some(format!("<{name}>")));
+        // Off: not drawn, and no room.
+        assert_eq!(drawn_as(c, off), Some(Drawn::Hidden), "{c:?}");
+        assert_eq!(control_label(c, off), None);
+    }
+    // Hebrew and Arabic letters are drawn as themselves, in the text's order (no reordering).
+    assert!(!is_bidi_control('\u{5d0}') && !is_bidi_control('\u{627}'));
+    assert_eq!(drawn_as('\u{5d0}', off), None);
+    // Off leaves the other labels alone.
+    assert_eq!(
+        control_labels("x\u{202e}y\u{7}\u{a0}", off),
+        vec![
+            (1, Drawn::Hidden),
+            (3, Drawn::Label("<0x07>".to_string())),
+            (4, Drawn::Label("<0xa0>".to_string()))
+        ]
     );
 }

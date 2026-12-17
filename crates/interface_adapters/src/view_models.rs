@@ -184,6 +184,18 @@ pub struct InputPanelViewModel {
     pub input: Option<CommandInputViewModel>,
 }
 
+/// The font a view's text is drawn in.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct FontViewModel {
+    /// `font_face`: an installed family's name; empty for the default font (also drawn when no
+    /// installed font has the name).
+    pub face: String,
+    /// `font_options` `"no_bold"` / `"no_italic"`: the color scheme's bold / italic text drawn
+    /// regular.
+    pub no_bold: bool,
+    pub no_italic: bool,
+}
+
 /// The output panel shown at the bottom (a build's or a plugin's output).
 pub struct OutputPanelViewModel {
     pub id: DocumentId,
@@ -196,6 +208,7 @@ pub struct OutputPanelViewModel {
     /// [`presenters::output_panel::MAX_LINES`]: crate::presenters::output_panel::MAX_LINES
     pub text: String,
     pub font_size: f32,
+    pub font: FontViewModel,
     /// The view's `word_wrap` setting (long lines wrap instead of scrolling sideways).
     pub word_wrap: bool,
     /// The line of the panel's text that `text` starts with.
@@ -292,8 +305,15 @@ pub struct EditorViewModel {
     pub selection_revision: u64,
     /// Font size in points (Sublime's unit).
     pub font_size: f32,
+    pub font: FontViewModel,
     pub tab_size: usize,
     pub word_wrap: bool,
+    /// `wrap_width` (columns; 0: the view's width) and `wrap_width_style`: with `"min"` the
+    /// view's width when it is narrower, with `"constant"` (the default) always `wrap_width`.
+    pub wrap_width: usize,
+    pub wrap_width_min: bool,
+    /// `indent_subsequent_lines`: a wrapped line's next rows start at its indentation.
+    pub indent_subsequent_lines: bool,
     pub line_numbers: bool,
     pub highlight_line: bool,
     /// How the carets are drawn: `caret_style`, `caret_extra_width`, `_top`, `_bottom`.
@@ -315,15 +335,21 @@ pub struct EditorViewModel {
     pub scroll_context_lines: usize,
     /// `scroll_speed`: the mouse wheel's multiplier; 0 scrolls at once, not smoothly.
     pub scroll_speed: f32,
+    /// `line_padding_top` / `line_padding_bottom`: pixels added above and below the glyphs of
+    /// every row (never negative).
+    pub line_padding: (f32, f32),
+    /// `margin`: pixels between the gutter and the text (not negative here; Sublime's default 4).
+    pub margin: f32,
+    /// `draw_centered`: the text centered in the view, `wrap_width` columns wide when
+    /// `word_wrap` has one, else as wide as its longest line.
+    pub draw_centered: bool,
     pub rulers: Vec<RulerViewModel>,
     /// The spaces and tabs `draw_white_space` draws (chars), on the lines around the visible ones.
     pub white_space: Vec<usize>,
-    /// How control characters and Unicode white space are drawn: as a label in a box
-    /// (`control_character_style`, `draw_unicode_white_space`); the view finds them as it lays out.
-    pub control_characters: (
-        entities::white_space::ControlStyle,
-        entities::white_space::UnicodeWhiteSpace,
-    ),
+    /// How control characters, Unicode white space and the bidi controls are drawn: as a label in
+    /// a box (`control_character_style`, `draw_unicode_white_space`, `draw_unicode_bidi`), the bidi
+    /// controls hidden when not; the view finds them as it lays out.
+    pub control_characters: entities::white_space::ControlCharacters,
     /// `draw_indent_guides` / `indent_guide_options`: the guides on the lines around the visible ones.
     pub indent_guides: Vec<entities::indent_guides::Guide>,
     /// `indent_guide_options` has `solid` (else they are stippled).

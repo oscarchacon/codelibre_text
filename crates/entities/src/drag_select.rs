@@ -53,6 +53,9 @@ fn line_of(text: &str, point: usize) -> (usize, usize) {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rows {
     rows: Vec<(usize, usize)>,
+    /// The screen column each row starts at (a wrapped line's next rows, with
+    /// `indent_subsequent_lines`, at its indentation).
+    indents: Vec<usize>,
 }
 
 impl Rows {
@@ -63,11 +66,14 @@ impl Rows {
 
     /// The rows `geometry` draws `text` in.
     pub fn of(text: &str, geometry: &ViewGeometry) -> Self {
-        let mut rows = geometry.rows(text);
+        let drawn = geometry.rows_drawn(text);
+        let mut rows: Vec<(usize, usize)> = drawn.iter().map(|r| (r.start, r.end)).collect();
+        let mut indents: Vec<usize> = drawn.iter().map(|r| r.indent).collect();
         if rows.is_empty() {
             rows.push((0, 0));
+            indents.push(0);
         }
-        Self { rows }
+        Self { rows, indents }
     }
 
     pub fn len(&self) -> usize {
@@ -200,7 +206,8 @@ pub fn column_selections(
 }
 
 /// The chars of `text` from the start of the line of `row` to the end of `row`, with the screen
-/// column each starts at (tabs to the next stop from the line's start), from the row's start.
+/// column each starts at (tabs to the next stop from the line's start), from the row's start
+/// plus the row's indent.
 fn row_chars(text: &str, rows: &Rows, row: usize, tab_size: usize) -> Vec<(usize, char, usize)> {
     let (start, end) = rows.rows[row];
     let line_start = line_to_char(text, line_col(text, start).0);
@@ -221,9 +228,10 @@ fn row_chars(text: &str, rows: &Rows, row: usize, tab_size: usize) -> Vec<(usize
         row_column = column;
     }
     chars.push((end, '\n', column));
+    let indent = rows.indents[row];
     chars
         .into_iter()
-        .map(|(index, c, column)| (index, c, column - row_column))
+        .map(|(index, c, column)| (index, c, column - row_column + indent))
         .collect()
 }
 
@@ -239,6 +247,8 @@ fn columns_in_row(text: &str, rows: &Rows, row: usize, point: usize, tab_size: u
 /// past it, the nearer side inside a tab.
 fn point_in_row(text: &str, rows: &Rows, row: usize, column: usize, tab_size: usize) -> usize {
     let chars = row_chars(text, rows, row, tab_size);
+    // Left of an indented row's start: its first char.
+    let column = column.max(chars[0].2);
     for pair in chars.windows(2) {
         let ((index, _, at), (_, _, next)) = (pair[0], pair[1]);
         if column < next {
