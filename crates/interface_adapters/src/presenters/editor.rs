@@ -152,6 +152,8 @@ pub fn present_document(
         relative_line_numbers: settings.bool("relative_line_numbers", false)
             && doc.extra_selections().is_empty(),
         scroll_past_end: settings.bool("scroll_past_end", true),
+        scroll_context_lines: settings.usize("scroll_context_lines", 0),
+        scroll_speed: settings.f32("scroll_speed", 1.0).max(0.0),
         rulers: present_rulers(&settings),
         white_space: present_white_space(doc, &settings),
         control_characters: control_characters(&settings),
@@ -202,6 +204,7 @@ pub fn present_document(
         minimap: view.show_minimap.then(|| MinimapViewModel {
             always_show_viewport: settings.bool("always_show_minimap_viewport", false),
             draw_border: settings.bool("draw_minimap_border", false),
+            horizontal_scrolling: settings.bool("minimap_horizontal_scrolling", false),
         }),
         mousemap: editor.state().mousemap.clone(),
     })

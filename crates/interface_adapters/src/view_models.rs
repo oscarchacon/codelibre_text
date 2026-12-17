@@ -310,6 +310,11 @@ pub struct EditorViewModel {
     /// which shows its own.
     pub relative_line_numbers: bool,
     pub scroll_past_end: bool,
+    /// `scroll_context_lines`: the lines kept in sight above and below the caret when a
+    /// selection change scrolls to it (Sublime's default, 0: the caret's own line).
+    pub scroll_context_lines: usize,
+    /// `scroll_speed`: the mouse wheel's multiplier; 0 scrolls at once, not smoothly.
+    pub scroll_speed: f32,
     pub rulers: Vec<RulerViewModel>,
     /// The spaces and tabs `draw_white_space` draws (chars), on the lines around the visible ones.
     pub white_space: Vec<usize>,
@@ -393,6 +398,8 @@ pub struct MinimapViewModel {
     pub always_show_viewport: bool,
     /// That box has a border (the color scheme's `minimap_border`).
     pub draw_border: bool,
+    /// `minimap_horizontal_scrolling`: the minimap scrolls sideways with the text.
+    pub horizontal_scrolling: bool,
 }
 
 /// minihtml as the view draws it: its boxes, and the bytes of its images by `src` (those that

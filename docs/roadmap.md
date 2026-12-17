@@ -362,11 +362,16 @@ copy with a probe plugin, "Checking against Sublime itself" in `docs/plugins.md`
   commit of its own. In every part that changes the layout, `ViewGeometry` (`entities/src/view_geometry.rs`),
   `drag_select::Rows` and the plugins' `text_to_layout` / `layout_to_text` must keep matching what is drawn: extend
   `entities/tests/view_geometry.rs` with the new rows and positions, and the GUI script with pictures of them.
-  - [ ] **5a — Scrolling** (the text's geometry does not change): `scroll_context_lines` (lines kept in sight
-    around the caret when a command scrolls to it; today `editor_view` keeps 4 rows), `scroll_speed` (the wheel's
-    multiplier; 0 turns smooth scrolling off in Sublime, check), `minimap_horizontal_scrolling` (the minimap
-    follows the view's horizontal scroll). Check against Sublime how many lines it keeps and how far a wheel
-    step goes.
+  - [x] **5a — Scrolling** (2026-12-17; `views/scrolling.rs`, defaults from Sublime 4215's own
+    `Preferences.sublime-settings`): `scroll_context_lines` (default 0; it was a fixed 4 rows for commands) keeps
+    that many lines in sight above and below the caret after every selection change, a command's or the
+    widget's (keys, clicks, drags; the widget scrolls to the caret alone, then `scrolling::reveal_rect` adds the
+    lines), never so many that the caret's row leaves the viewport. `scroll_speed` (default 1) multiplies the
+    wheel's delta while the pointer is over the text (`scrolling::with_scroll_speed`; what the text area leaves
+    unused goes back for the panels around it); 0 takes egui's raw delta, the whole step in one frame with no
+    smoothing. `minimap_horizontal_scrolling` (default false) shifts the minimap by the text's horizontal scroll
+    (`minimap::Text::scroll_x`). How far one wheel step goes is egui's (`line_scroll_speed`), unchecked against
+    Sublime. GUI scripts: `scrolling_as_drawn`, `the_wheel_as_drawn`, `minimap_horizontal_scrolling_as_drawn`.
   - [ ] **5b — Row height**: `line_padding_top` / `line_padding_bottom` (pixels added above and below each row).
     Changes `ViewGeometry::line_height` and every row; the caret (`caret_extra_*` count from the padded row or
     the glyphs: check), `block_caret`'s box and the underlines of phase 3 (now on the row's last pixels, with

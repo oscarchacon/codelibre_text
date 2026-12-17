@@ -399,7 +399,11 @@ fn the_status_bar_s_menus_check_the_active_view_s_line_endings_and_indentation()
     };
 
     let line_endings = ContextMenuTarget::StatusBar(StatusBarMenu::LineEndings);
-    handle(&mut editor, &mut view, UiEvent::ContextMenu(Some(line_endings)));
+    handle(
+        &mut editor,
+        &mut view,
+        UiEvent::ContextMenu(Some(line_endings)),
+    );
     assert_eq!(
         checked(&editor, &view),
         [Some(true), Some(false), Some(false)]
@@ -411,7 +415,11 @@ fn the_status_bar_s_menus_check_the_active_view_s_line_endings_and_indentation()
 
     // The indentation guessed for this view (two spaces), not the preferences' (tabs, 4).
     let indentation = ContextMenuTarget::StatusBar(StatusBarMenu::Indentation);
-    handle(&mut editor, &mut view, UiEvent::ContextMenu(Some(indentation)));
+    handle(
+        &mut editor,
+        &mut view,
+        UiEvent::ContextMenu(Some(indentation)),
+    );
     assert_eq!(
         checked(&editor, &view),
         [Some(true), Some(true), Some(false)]

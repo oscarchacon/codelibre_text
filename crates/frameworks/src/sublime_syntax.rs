@@ -122,13 +122,9 @@ fn parent_resource(child: &str, parent: &str) -> String {
 
 /// A cheap look for the keys this module handles (a false positive only costs a rewrite).
 fn uses_version_2(text: &str) -> bool {
-    [
-        "extends",
-        "meta_prepend",
-        "meta_append",
-    ]
-    .iter()
-    .any(|k| text.contains(k))
+    ["extends", "meta_prepend", "meta_append"]
+        .iter()
+        .any(|k| text.contains(k))
 }
 
 fn key(name: &str) -> Yaml {

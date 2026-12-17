@@ -199,6 +199,17 @@
 	// Allow scrolling past the last line
 	"scroll_past_end": true,
 
+	// The lines kept in sight above and below the caret when a selection
+	// change (a command, the keys, a drag) scrolls to it.
+	"scroll_context_lines": 0,
+
+	// How fast the mouse wheel scrolls: 0 turns smooth scrolling off, less
+	// than 1 scrolls slower, more than 1 faster.
+	"scroll_speed": 1.0,
+
+	// The minimap scrolls sideways with the text.
+	"minimap_horizontal_scrolling": false,
+
 	// Remove trailing white space on save: false / "none", true / "all", or
 	// "not_on_caret" (keep the white space of the line with the caret).
 	"trim_trailing_white_space_on_save": false,

@@ -17,6 +17,7 @@ pub mod minimap;
 pub mod native_menu;
 pub mod output_panel;
 pub mod quick_panel;
+pub mod scrolling;
 pub mod side_bar;
 pub mod status_bar;
 pub mod tabs;

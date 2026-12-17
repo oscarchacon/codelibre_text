@@ -1122,7 +1122,8 @@ fn the_minimap_follows_toggle_minimap_and_its_settings() {
         minimap,
         Some(MinimapViewModel {
             always_show_viewport: false,
-            draw_border: true
+            draw_border: true,
+            horizontal_scrolling: false
         })
     );
     view.show_minimap = false;
@@ -1132,6 +1133,33 @@ fn the_minimap_follows_toggle_minimap_and_its_settings() {
             .minimap,
         None
     );
+}
+
+#[test]
+fn scrolling_follows_its_settings() {
+    let world = World::new();
+    let mut editor = world.editor();
+    let model = editor_presenter::present(&mut editor, &mut ViewState::default()).unwrap();
+    assert_eq!(
+        (
+            model.scroll_context_lines,
+            model.scroll_speed,
+            model.minimap.unwrap().horizontal_scrolling
+        ),
+        (0, 1.0, false),
+        "Sublime's defaults"
+    );
+
+    let world = World::new().with_preferences(json!({
+        "scroll_context_lines": 3,
+        "scroll_speed": -2.0,
+        "minimap_horizontal_scrolling": true,
+    }));
+    let mut editor = world.editor();
+    let model = editor_presenter::present(&mut editor, &mut ViewState::default()).unwrap();
+    assert_eq!(model.scroll_context_lines, 3);
+    assert_eq!(model.scroll_speed, 0.0, "never backwards");
+    assert!(model.minimap.unwrap().horizontal_scrolling);
 }
 
 #[test]

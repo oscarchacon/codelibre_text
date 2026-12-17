@@ -1735,7 +1735,10 @@ fn sublime_syntax_tests_pass_rate() {
                 if entities::selector::matches_selector(scope, selector) {
                     passed += 1;
                 } else if failures.len() < 3 {
-                    failures.push(format!("    line {}: {selector} at {column}: {scope}", code_line + 1));
+                    failures.push(format!(
+                        "    line {}: {selector} at {column}: {scope}",
+                        code_line + 1
+                    ));
                 }
             }
         }

@@ -1105,3 +1105,95 @@ fn the_pointer_stays_when_told_to() {
         egui::CursorIcon::Text
     );
 }
+
+/// `scroll_context_lines`, `scroll_speed` and `minimap_horizontal_scrolling` (`docs/roadmap.md` 4,
+/// phase 5a).
+fn scrolling_checks(preferences: &str, text: &str) -> ([tempfile::TempDir; 2], Checks) {
+    let data = tempfile::tempdir().unwrap();
+    let files = tempfile::tempdir().unwrap();
+    write_profile(data.path());
+    std::fs::write(
+        data.path()
+            .join("Packages/User/Preferences.sublime-settings"),
+        preferences,
+    )
+    .unwrap();
+    let path = files.path().join("s.txt");
+    std::fs::write(&path, text).unwrap();
+    let checks = start(data.path(), vec![path]);
+    ([data, files], checks)
+}
+
+fn numbered_lines(count: usize, width: usize) -> String {
+    (1..=count)
+        .map(|n| format!("line {n} {}\n", "-".repeat(width)))
+        .collect()
+}
+
+#[test]
+#[ignore = "draws the window with a GPU; run by hand and look at target/tmp/gui-checks"]
+fn scrolling_as_drawn() {
+    let (_dirs, mut checks) =
+        scrolling_checks(r#"{ "scroll_context_lines": 5 }"#, &numbered_lines(300, 0));
+    // Arrow Down past the bottom: 5 lines stay in sight under the caret's.
+    for _ in 0..60 {
+        checks.key(Modifiers::NONE, Key::ArrowDown);
+    }
+    checks.shot("sc01_scroll_context_lines_5_below");
+    // And back up past the top: 5 above it.
+    for _ in 0..50 {
+        checks.key(Modifiers::NONE, Key::ArrowUp);
+    }
+    checks.shot("sc02_scroll_context_lines_5_above");
+    // A command's selection (Go to Line 250): line 250 in sight, with its context.
+    checks.key(Modifiers::CTRL, Key::G);
+    checks.type_text("250");
+    checks.key(Modifiers::NONE, Key::Enter);
+    checks.shot("sc03_scroll_context_lines_5_after_a_command");
+}
+
+/// A wheel step of `lines` lines over the text.
+fn wheel(checks: &mut Checks, lines: f32) {
+    checks.hover(500.0, 400.0);
+    checks.harness.input_mut().events.push(Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::Vec2::new(0.0, -lines),
+        modifiers: Modifiers::NONE,
+    });
+    checks.step();
+}
+
+#[test]
+#[ignore = "draws the window with a GPU; run by hand and look at target/tmp/gui-checks"]
+fn the_wheel_as_drawn() {
+    let text = numbered_lines(300, 0);
+    // `scroll_speed: 0`: the whole step in the frame of the wheel (the same 7 lines as sc07,
+    // with no smoothing after it).
+    let (_dirs, mut checks) = scrolling_checks(r#"{ "scroll_speed": 0 }"#, &text);
+    wheel(&mut checks, 3.0);
+    checks.shot("sc05_scroll_speed_0");
+    drop(checks);
+    // `scroll_speed: 3`: three times as far as the default (compare with sc07).
+    let (_dirs, mut checks) = scrolling_checks(r#"{ "scroll_speed": 3 }"#, &text);
+    wheel(&mut checks, 3.0);
+    checks.shot("sc06_scroll_speed_3");
+    drop(checks);
+    let (_dirs, mut checks) = scrolling_checks("{}", &text);
+    wheel(&mut checks, 3.0);
+    checks.shot("sc07_scroll_speed_1");
+}
+
+#[test]
+#[ignore = "draws the window with a GPU; run by hand and look at target/tmp/gui-checks"]
+fn minimap_horizontal_scrolling_as_drawn() {
+    let text = numbered_lines(200, 600);
+    let (_dirs, mut checks) =
+        scrolling_checks(r#"{ "minimap_horizontal_scrolling": true }"#, &text);
+    // The caret at the end of a long line: the text and the minimap scrolled to the right.
+    checks.key(Modifiers::NONE, Key::End);
+    checks.shot("sc08_minimap_horizontal_scrolling");
+    drop(checks);
+    let (_dirs, mut checks) = scrolling_checks("{}", &text);
+    checks.key(Modifiers::NONE, Key::End);
+    checks.shot("sc09_minimap_does_not_scroll_sideways");
+}

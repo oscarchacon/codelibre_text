@@ -641,8 +641,10 @@ fn tag_attribute_folds_follow_the_html_scopes_as_sublime_folds_them() {
         }
         line_start += line_text.chars().count();
     }
-    let pieces: Vec<(usize, usize, &str)> =
-        tokens.iter().map(|(a, b, s)| (*a, *b, s.as_str())).collect();
+    let pieces: Vec<(usize, usize, &str)> = tokens
+        .iter()
+        .map(|(a, b, s)| (*a, *b, s.as_str()))
+        .collect();
     let folds = entities::folding::tag_attribute_folds(text, &pieces);
     let folded: Vec<String> = folds
         .iter()
@@ -650,7 +652,12 @@ fn tag_attribute_folds_follow_the_html_scopes_as_sublime_folds_them() {
         .collect();
     assert_eq!(
         folded,
-        [" class=\"a\" id=\"b\"", " src=\"x\" ", "\n  href=\"y\"", " disabled"],
+        [
+            " class=\"a\" id=\"b\"",
+            " src=\"x\" ",
+            "\n  href=\"y\"",
+            " disabled"
+        ],
         "{tokens:#?}"
     );
     assert_eq!(folds[0], (4, 21), "Sublime's places");
@@ -742,8 +749,14 @@ fn a_fail_goes_back_to_a_branch_point_on_an_earlier_line() {
         "line 1 parsed again with `index`: {all:?}"
     );
     assert!(scope_of(&all[1], "b]", "b").ends_with("variable.indexed"));
-    assert!(scope_of(&all[2], "c", "c").ends_with("variable.other"), "{all:?}");
+    assert!(
+        scope_of(&all[2], "c", "c").ends_with("variable.other"),
+        "{all:?}"
+    );
     // Typing the `=` later: the lines go back to the first alternative.
     let all = engine.document_scopes(2, "[a,\nb] =\nc\n", "Branchy");
-    assert!(scope_of(&all[0], "[a,", "a").ends_with("variable.destructured"), "{all:?}");
+    assert!(
+        scope_of(&all[0], "[a,", "a").ends_with("variable.destructured"),
+        "{all:?}"
+    );
 }

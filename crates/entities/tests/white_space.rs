@@ -23,7 +23,10 @@ fn by_default_only_the_selection_s_white_space_is_drawn() {
     assert!(drawn(&["selection"], &[Selection::caret(21)], false).is_empty());
     // Line 6, `a\tb  c` (chars 51 to 57).
     let selected = [Selection::new(51, 57)];
-    assert_eq!(drawn(&["selection"], &selected, false), vec![(5, 1), (5, 3), (5, 4)]);
+    assert_eq!(
+        drawn(&["selection"], &selected, false),
+        vec![(5, 1), (5, 3), (5, 4)]
+    );
     assert!(drawn(&["none"], &selected, false).is_empty());
 }
 
@@ -32,7 +35,17 @@ fn each_place_draws_its_own_white_space() {
     let none: &[Selection] = &[];
     assert_eq!(
         drawn(&["leading"], none, false),
-        vec![(1, 0), (2, 0), (2, 1), (3, 0), (3, 1), (3, 2), (3, 3), (4, 0), (4, 1)]
+        vec![
+            (1, 0),
+            (2, 0),
+            (2, 1),
+            (3, 0),
+            (3, 1),
+            (3, 2),
+            (3, 3),
+            (4, 0),
+            (4, 1)
+        ]
     );
     assert_eq!(
         drawn(&["trailing", "isolated"], none, false),
@@ -59,7 +72,10 @@ fn later_options_override_earlier_ones_and_suffixes_pick_tabs_or_spaces() {
     assert!(mixed.contains(&(3, 0)) && !mixed.contains(&(1, 0)));
     let mixed = drawn(&["all_mixed"], none, true);
     assert!(!mixed.contains(&(3, 0)) && mixed.contains(&(1, 0)));
-    assert_eq!(drawn(&["all", "junk", "leading_junk"], none, false).len(), 20);
+    assert_eq!(
+        drawn(&["all", "junk", "leading_junk"], none, false).len(),
+        20
+    );
 }
 
 #[test]
@@ -67,14 +83,26 @@ fn control_characters_are_labels_in_hex_or_by_name() {
     use ControlStyle::*;
     use UnicodeWhiteSpace as U;
     let label = |c, style, unicode| control_label(c, style, unicode);
-    assert_eq!(label('\u{7}', Hex, U::Punctuation).as_deref(), Some("<0x07>"));
-    assert_eq!(label('\u{1b}', Names, U::Punctuation).as_deref(), Some("<ESC>"));
+    assert_eq!(
+        label('\u{7}', Hex, U::Punctuation).as_deref(),
+        Some("<0x07>")
+    );
+    assert_eq!(
+        label('\u{1b}', Names, U::Punctuation).as_deref(),
+        Some("<ESC>")
+    );
     assert_eq!(label('\u{7f}', Names, U::None).as_deref(), Some("<DEL>"));
     assert_eq!(label('\t', Hex, U::All), None);
     assert_eq!(label('a', Hex, U::All), None);
     // No-break and zero-width spaces count as punctuation; the ideographic space only with "all".
-    assert_eq!(label('\u{a0}', Hex, U::Punctuation).as_deref(), Some("<0xa0>"));
-    assert_eq!(label('\u{200b}', Names, U::Punctuation).as_deref(), Some("<ZWS>"));
+    assert_eq!(
+        label('\u{a0}', Hex, U::Punctuation).as_deref(),
+        Some("<0xa0>")
+    );
+    assert_eq!(
+        label('\u{200b}', Names, U::Punctuation).as_deref(),
+        Some("<ZWS>")
+    );
     assert_eq!(label('\u{3000}', Hex, U::Punctuation), None);
     assert_eq!(label('\u{3000}', Hex, U::All).as_deref(), Some("<0x3000>"));
     assert_eq!(label('\u{3000}', Names, U::All).as_deref(), Some("<FWSP>"));
