@@ -35,6 +35,8 @@ sys-locale = "0.3"
 ignore = "0.4"
 # The system's trash (Recycle Bin, macOS Trash, freedesktop.org trash) for the side bar's deletes
 trash = "5"
+# The system's installed fonts, by family name (`font_face`: gateways/system_fonts.rs)
+fontdb = "0.24"
 # Command line and logging
 clap = { version = "4", features = ["derive"] }
 tracing = "0.1"

@@ -11,7 +11,7 @@ use codelibre_text::gateways::{
     child_processes::ChildProcesses, curl_downloads::CurlDownloads, file_error_log::FileErrorLog,
     folder_index::FolderIndex, folder_search::FolderSearch, native_dialogs::NativeDialogs,
     os_shell::OsShell, std_file_system::StdFileSystem, syntect_syntaxes::SyntectSyntaxes,
-    system_clipboard::SystemClipboard,
+    system_clipboard::SystemClipboard, system_fonts::SystemFonts,
 };
 use codelibre_text::syntax_engine::SyntaxEngine;
 use entities::command::Command;
@@ -186,6 +186,7 @@ fn the_plugins_sublime_ships_load() {
         downloads: Box::new(CurlDownloads::default()),
         error_log: Box::new(FileErrorLog::new(dir.path().join("Errors.log"))),
         plugins: Box::new(PythonPluginHost::new(dir.path().join("Lib").join("python"))),
+        fonts: Box::new(SystemFonts::default()),
     });
     let started = Instant::now();
     editor.start(Vec::new());
@@ -253,6 +254,7 @@ fn scratch_editor(dir: &Path) -> Editor {
         downloads: Box::new(CurlDownloads::default()),
         error_log: Box::new(FileErrorLog::new(dir.join("Errors.log"))),
         plugins: Box::new(PythonPluginHost::new(dir.join("Lib").join("python"))),
+        fonts: Box::new(SystemFonts::default()),
     });
     editor.set_event_command_runner(command_controller::run_during_event);
     editor
@@ -1442,6 +1444,7 @@ fn package_control_loads_in_a_scratch_profile() {
         downloads: Box::new(CurlDownloads::default()),
         error_log: Box::new(FileErrorLog::new(dir.path().join("Errors.log"))),
         plugins: Box::new(PythonPluginHost::new(dir.path().join("Lib").join("python"))),
+        fonts: Box::new(SystemFonts::default()),
     });
     editor.set_event_command_runner(command_controller::run_during_event);
     editor.start(Vec::new());
@@ -1735,7 +1738,10 @@ fn sublime_syntax_tests_pass_rate() {
                 if entities::selector::matches_selector(scope, selector) {
                     passed += 1;
                 } else if failures.len() < 3 {
-                    failures.push(format!("    line {}: {selector} at {column}: {scope}", code_line + 1));
+                    failures.push(format!(
+                        "    line {}: {selector} at {column}: {scope}",
+                        code_line + 1
+                    ));
                 }
             }
         }

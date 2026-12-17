@@ -34,10 +34,10 @@ use serde_json::{json, Map, Value};
 use use_cases::gateways::{
     ArchiveFolder, ClipboardGateway, ContextFrame, DialogGateway, DirectoryEntry, DownloadGateway,
     ErrorLogGateway, FileFilter, FileIndexGateway, FileSearchEvent, FileSearchGateway,
-    FileSearchRequest, FileSystemGateway, MessageAnswer, MessageDialog, PackagePaths,
-    PluginCommandKind, PluginHostGateway, PluginLoad, PluginMessage, ProcessEvent, ProcessGateway,
-    ProcessRequest, ResourceGateway, ScopeSpan, SessionGateway, ShellGateway, SyntaxGateway,
-    SyntaxInfo, UiResources,
+    FileSearchRequest, FileSystemGateway, FontFaces, FontGateway, MessageAnswer, MessageDialog,
+    PackagePaths, PluginCommandKind, PluginHostGateway, PluginLoad, PluginMessage, ProcessEvent,
+    ProcessGateway, ProcessRequest, ResourceGateway, ScopeSpan, SessionGateway, ShellGateway,
+    SyntaxGateway, SyntaxInfo, UiResources,
 };
 use use_cases::project::matches_pattern;
 use use_cases::session::Session;
@@ -1147,6 +1147,28 @@ pub struct World {
     pub downloads: Rc<DownloadScript>,
     /// Errors written to the error log.
     pub logged_errors: Rc<RefCell<Vec<String>>>,
+    /// The installed font families, by name ([`World::with_font`]); and the names asked for.
+    pub fonts: Rc<Fonts>,
+}
+
+/// The fake system's fonts.
+#[derive(Default)]
+pub struct Fonts {
+    pub families: RefCell<BTreeMap<String, FontFaces>>,
+    pub asked: RefCell<Vec<String>>,
+}
+
+struct FakeFonts(Rc<Fonts>);
+
+impl FontGateway for FakeFonts {
+    fn family(&mut self, family: &str) -> Option<FontFaces> {
+        self.0.asked.borrow_mut().push(family.to_string());
+        let families = self.0.families.borrow();
+        families
+            .iter()
+            .find(|(name, _)| name.eq_ignore_ascii_case(family))
+            .map(|(_, faces)| faces.clone())
+    }
 }
 
 impl Default for World {
@@ -1209,6 +1231,7 @@ impl World {
             processes: Rc::default(),
             downloads: Rc::default(),
             logged_errors: Rc::default(),
+            fonts: Rc::default(),
         }
     }
 
@@ -1266,6 +1289,15 @@ impl World {
                 selector: selector.to_string(),
                 settings,
             });
+        self
+    }
+
+    /// A font family installed on the system.
+    pub fn with_font(self, family: &str, faces: FontFaces) -> Self {
+        self.fonts
+            .families
+            .borrow_mut()
+            .insert(family.to_string(), faces);
         self
     }
 
@@ -1385,6 +1417,7 @@ impl World {
                 disk: self.disk.clone(),
                 errors: self.logged_errors.clone(),
             }),
+            fonts: Box::new(FakeFonts(self.fonts.clone())),
         }
     }
 

@@ -12,3 +12,4 @@ pub mod python_plugin_host;
 pub mod std_file_system;
 pub mod syntect_syntaxes;
 pub mod system_clipboard;
+pub mod system_fonts;

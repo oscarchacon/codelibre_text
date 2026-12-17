@@ -9,6 +9,7 @@
 
 use std::collections::HashMap;
 use std::ops::Range;
+use std::sync::Arc;
 
 use egui::text::{CCursor, CCursorRange};
 use egui::text_edit::TextEditState;
@@ -21,7 +22,7 @@ use entities::menu::ContextMenuTarget;
 use entities::selection::Selection;
 use entities::text::{byte_to_char, char_to_byte, line_col};
 use entities::text_commands::CaretMotion;
-use entities::view_geometry::ViewGeometry;
+use entities::view_geometry::{self, ViewGeometry};
 use entities::white_space;
 use interface_adapters::controllers::ui_controller::UiEvent;
 use interface_adapters::view_models::{
@@ -34,7 +35,10 @@ use use_cases::plugin_popups::HoverZone;
 use crate::input;
 use crate::syntax_engine::{to_color32, BlockCaretGlobals, SharedSyntaxEngine};
 use crate::views::minihtml_view::{self, show_html, HtmlColors};
-use crate::views::{context_menu, drag_select, minimap};
+use crate::views::row_padding::RowPadding;
+use crate::views::text_fonts::TextFonts;
+use crate::views::text_layout::{self, isolate};
+use crate::views::{context_menu, drag_select, minimap, scrolling};
 
 /// Sublime font sizes are points; egui sizes are pixels at 96 dpi.
 const POINTS_TO_PIXELS: f32 = 4.0 / 3.0;
@@ -143,9 +147,26 @@ pub fn show(
         });
     }
 
-    let font = FontId::monospace(model.font_size * POINTS_TO_PIXELS);
-    let row_height = ui.fonts(|f| f.row_height(&font));
-    let char_width = ui.fonts(|f| f.glyph_width(&font, '0'));
+    // `font_face` (once `app.rs` registered it) and its bold and italic faces.
+    let fonts = TextFonts::of(
+        &model.font,
+        model.font_size * POINTS_TO_PIXELS,
+        &ui.fonts(|f| f.families()),
+    );
+    let font = fonts.regular().clone();
+    // `line_padding_*`: rows taller than the font's, the glyphs between the paddings.
+    let padding = RowPadding {
+        glyphs: ui.fonts(|f| f.row_height(&font)),
+        top: model.line_padding.0,
+        bottom: model.line_padding.1,
+    };
+    let row_height = padding.row_height();
+    // A char's width as laid out: egui rounds where each glyph starts to a pixel.
+    let pixels_per_point = ui.ctx().pixels_per_point();
+    let char_width =
+        (ui.fonts(|f| f.glyph_width(&font, '0')) * pixels_per_point).round() / pixels_per_point;
+    // How wide egui lays a tab out (4 spaces), which 	ext_layout::size_tabs corrects.
+    let tab_advance = ui.fonts(|f| f.glyph_width(&font, '\t'));
     {
         let visuals = ui.visuals_mut();
         visuals.selection.bg_fill = colors.selection;
@@ -174,7 +195,7 @@ pub fn show(
     // A column for the regions' icons, left of the line numbers, while some region set has one.
     let gutter_width = gutter_width
         + if has_icons(model) {
-            icon_size(row_height)
+            icon_size(padding.glyphs)
         } else {
             0.0
         };
@@ -193,501 +214,610 @@ pub fn show(
         0.0
     };
     let reserved = minimap_width + bar_lane;
-    let scroll = egui::ScrollArea::both()
-        .id_salt(("editor_scroll", model.document))
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            let shown = ui.clip_rect();
-            let viewport = shown.with_max_x(shown.right() - reserved);
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing = Vec2::ZERO;
-                ui.add_space(gutter_width);
-                // Placeholder painted under the text once the layout is known.
-                let background = ui.painter().add(Shape::Noop);
+    // How far right of the gutter the text starts (`margin`, `draw_centered`): the layouter
+    // shifts the text's rows by it, so whatever is drawn from the galley follows.
+    let inset = std::cell::Cell::new(model.margin);
+    let scroll_area = ui.available_rect_before_wrap();
+    let scroll = scrolling::with_scroll_speed(&ctx, scroll_area, model.scroll_speed, || {
+        egui::ScrollArea::both()
+            .id_salt(("editor_scroll", model.document))
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                let shown = ui.clip_rect();
+                let viewport = shown.with_max_x(shown.right() - reserved);
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing = Vec2::ZERO;
+                    ui.add_space(gutter_width);
+                    // Placeholder painted under the text once the layout is known.
+                    let background = ui.painter().add(Shape::Noop);
 
-                let wrap_width = if model.word_wrap {
-                    (viewport.width() - gutter_width - char_width * 2.0).max(char_width * 10.0)
-                } else {
-                    f32::INFINITY
-                };
-                // Phantoms take room in the text: their sizes from the last frame.
-                let phantom_sizes: Vec<Vec2> = model
-                    .phantoms
-                    .iter()
-                    .map(|p| {
-                        ctx.memory(|m| m.area_rect(phantom_id(model.document, p.id)))
-                            .map_or(Vec2::ZERO, |r| r.size())
-                    })
-                    .collect();
-                // Matched brackets and tags the color scheme marks by coloring them.
-                let marks = caret_marks(model, &colors);
-                let colored_marks: Vec<(Range<usize>, Mark)> = marks
-                    .iter()
-                    .filter(|(_, mark)| mark.underline.is_none())
-                    .cloned()
-                    .collect();
-                let mut layouter = |ui: &egui::Ui, text: &str, _wrap_width: f32| {
-                    let mut job = engine.layout_job(
-                        model.document,
-                        text,
-                        &model.syntax,
-                        &model.color_scheme,
-                        font.clone(),
-                    );
-                    job.wrap.max_width = wrap_width;
-                    color_marks(&mut job, text, &colored_marks);
-                    make_room_for_phantoms(
-                        &mut job,
-                        text,
+                    let wrap = wrap_columns(
                         model,
-                        &phantom_sizes,
-                        row_height,
+                        viewport.width(),
+                        gutter_width + model.margin,
                         char_width,
-                    );
-                    make_room_for_labels(&mut job, text, model, char_width);
-                    hide_folds(&mut job, text, &model.folds, char_width);
-                    ui.fonts(|f| f.layout_job(job))
-                };
-                let min_height = if model.scroll_past_end {
-                    viewport.height() * 2.0 - row_height * 3.0
-                } else {
-                    viewport.height()
-                };
-                let buffer: &mut dyn egui::TextBuffer = match editable {
-                    Some(text) => text,
-                    None => &mut read_only_text,
-                };
-                let before_right_press = context_menu::state_before_right_press(&ctx, id);
-                let before_drag = drag_select::state_before(&ctx, id);
-                let output = TextEdit::multiline(buffer)
-                    .id(id)
-                    .font(font.clone())
-                    .code_editor()
-                    .frame(false)
-                    .margin(egui::Margin::symmetric(4, 0))
-                    .desired_width(if model.word_wrap {
-                        wrap_width + 8.0
+                    )
+                    .map(|columns| text_layout::Wrap {
+                        width: columns as f32 * char_width,
+                        indent_subsequent_lines: model.indent_subsequent_lines,
+                        char_width,
+                    });
+                    let wrap_width = wrap.map_or(f32::INFINITY, |w| w.width);
+                    // Phantoms take room in the text: their sizes from the last frame.
+                    let phantom_sizes: Vec<Vec2> = model
+                        .phantoms
+                        .iter()
+                        .map(|p| {
+                            ctx.memory(|m| m.area_rect(phantom_id(model.document, p.id)))
+                                .map_or(Vec2::ZERO, |r| r.size())
+                        })
+                        .collect();
+                    // Matched brackets and tags the color scheme marks by coloring them.
+                    let marks = caret_marks(model, &colors);
+                    let colored_marks: Vec<(Range<usize>, Mark)> = marks
+                        .iter()
+                        .filter(|(_, mark)| mark.underline.is_none())
+                        .cloned()
+                        .collect();
+                    let mut layouter = |ui: &egui::Ui, text: &str, _wrap_width: f32| {
+                        let mut job = engine.layout_job(
+                            model.document,
+                            text,
+                            &model.syntax,
+                            &model.color_scheme,
+                            &fonts,
+                        );
+                        padding.apply(&mut job);
+                        color_marks(&mut job, text, &colored_marks);
+                        make_room_for_phantoms(
+                            &mut job,
+                            text,
+                            model,
+                            &phantom_sizes,
+                            row_height,
+                            char_width,
+                        );
+                        make_room_for_labels(&mut job, text, model, char_width);
+                        text_layout::size_tabs(
+                            &mut job,
+                            text,
+                            model.tab_size,
+                            char_width,
+                            tab_advance,
+                        );
+                        hide_folds(&mut job, text, &model.folds, char_width);
+                        // Laid out again only when the text, its look or the wrap change.
+                        let key = egui::epaint::util::hash((
+                            &job,
+                            wrap.map(|w| (w.width.to_bits(), w.indent_subsequent_lines)),
+                            model.tab_size,
+                            padding.top.to_bits(),
+                        ));
+                        let cache = id.with("layout");
+                        let galley = match ui
+                            .ctx()
+                            .data(|d| d.get_temp::<(u64, Arc<egui::Galley>)>(cache))
+                        {
+                            Some((cached, galley)) if cached == key => galley,
+                            _ => {
+                                let mut galley = ui.fonts(|f| text_layout::lay_out(f, job, wrap));
+                                text_layout::fit_tabs(&mut galley, model.tab_size, char_width);
+                                let galley = padding.lower_glyphs(Arc::new(galley));
+                                ui.ctx()
+                                    .data_mut(|d| d.insert_temp(cache, (key, galley.clone())));
+                                galley
+                            }
+                        };
+                        // Centered: `wrap_width` columns (and a pixel) wide when the view wraps
+                        // at it, else as wide as the text (and the caret's column past it without
+                        // word wrap), as Sublime 4215 does.
+                        let centered_width = model.draw_centered.then(|| match wrap {
+                            Some(wrap) if model.wrap_width > 0 => wrap.width + 1.0,
+                            Some(_) => galley.rect.width(),
+                            None => galley.rect.width() + char_width,
+                        });
+                        let placed = view_geometry::text_inset(
+                            model.margin,
+                            gutter_width,
+                            viewport.width() - gutter_width - model.margin,
+                            centered_width,
+                        )
+                        .round();
+                        inset.set(placed);
+                        if placed == 0.0 {
+                            return galley;
+                        }
+                        let shifted = id.with("placed");
+                        match ui
+                            .ctx()
+                            .data(|d| d.get_temp::<(u64, u32, Arc<egui::Galley>)>(shifted))
+                        {
+                            Some((cached, at, galley))
+                                if cached == key && at == placed.to_bits() =>
+                            {
+                                galley
+                            }
+                            _ => {
+                                let galley = Arc::new(text_layout::shift(&galley, placed));
+                                ui.ctx().data_mut(|d| {
+                                    d.insert_temp(shifted, (key, placed.to_bits(), galley.clone()))
+                                });
+                                galley
+                            }
+                        }
+                    };
+                    let min_height = if model.scroll_past_end {
+                        viewport.height() * 2.0 - row_height * 3.0
                     } else {
-                        f32::INFINITY
-                    })
-                    .min_size(Vec2::new(viewport.width() - gutter_width, min_height))
-                    .layouter(&mut layouter)
-                    .show(ui);
+                        viewport.height()
+                    };
+                    let buffer: &mut dyn egui::TextBuffer = match editable {
+                        Some(text) => text,
+                        None => &mut read_only_text,
+                    };
+                    let before_right_press = context_menu::state_before_right_press(&ctx, id);
+                    let before_drag = drag_select::state_before(&ctx, id);
+                    let output = TextEdit::multiline(buffer)
+                        .id(id)
+                        .font(font.clone())
+                        .code_editor()
+                        .frame(false)
+                        // The text's own rows start `inset` right of it.
+                        .margin(egui::Margin {
+                            left: 0,
+                            right: 4,
+                            top: 0,
+                            bottom: 0,
+                        })
+                        .desired_width(if wrap.is_some() {
+                            wrap_width + 8.0
+                        } else {
+                            f32::INFINITY
+                        })
+                        .min_size(Vec2::new(viewport.width() - gutter_width, min_height))
+                        .layouter(&mut layouter)
+                        .show(ui);
 
-                // A click in another view's text (beside it, or in another group) gives it the focus.
-                if !model.active && (output.response.clicked() || output.response.gained_focus()) {
-                    events.push(UiEvent::FocusView(model.document));
-                }
-                let text = output.galley.text();
-                // A right click keeps the selection (its menu's Copy is about it), as in Sublime.
-                let kept =
-                    context_menu::keep_selection(&ctx, id, &output.response, before_right_press);
-                // Ctrl + click, Alt + click, column drags…: several selections, the use cases'.
-                let layer = ui.layer_id();
-                let text_area = output.response.rect.intersect(viewport);
-                let in_text = |pos: egui::Pos2| {
-                    text_area.contains(pos)
-                        && pos.x >= viewport.left() + gutter_width
-                        && ctx.layer_id_at(pos) == Some(layer)
-                };
-                let dragged = drag_select::follow(
-                    &ctx,
-                    &drag_select::Text {
-                        id,
-                        document: model.document,
-                        galley: &output.galley,
-                        origin: output.galley_pos,
-                        char_width,
-                        mousemap: &model.mousemap,
-                    },
-                    before_drag,
-                    in_text,
-                    events,
-                );
-                if dragged.selection.is_some() && !model.active {
-                    events.push(UiEvent::FocusView(model.document));
-                }
-                let kept = kept.or(dragged.selection);
-                let selection = kept
-                    .or(output.cursor_range.map(|r| r.as_ccursor_range()))
-                    .map(|r| Selection::new(r.secondary.index, r.primary.index))
-                    .unwrap_or(model.selection);
-                if output.response.clicked()
-                    || output
-                        .response
-                        .drag_started_by(egui::PointerButton::Primary)
-                {
-                    events.push(UiEvent::TextClicked(model.document));
-                }
-                if output.response.changed() {
-                    events.push(UiEvent::TextEdited(model.document));
-                }
-                if selection != model.selection || output.response.changed() {
-                    events.push(UiEvent::SelectionChanged(model.document, selection));
-                }
-                if output.response.double_clicked() {
-                    if let Some(pointer) = output.response.interact_pointer_pos() {
-                        let at = output.galley.cursor_from_pos(pointer - output.galley_pos);
-                        events.push(UiEvent::TextDoubleClicked(model.document, at.ccursor.index));
-                    }
-                }
-                // A mouse binding's command on release, about the selection the click made.
-                if let Some(command) = dragged.release {
-                    events.push(UiEvent::RunCommand(command));
-                }
-                if output.response.changed() && !typed.is_empty() {
-                    events.push(UiEvent::TextTyped(
-                        model.document,
-                        std::mem::take(&mut typed),
-                    ));
-                }
-
-                let galley = &output.galley;
-                let origin = output.galley_pos;
-                // A right click: the menu of the char clicked (its view takes the focus first).
-                let menu_point = Id::new(("context_menu_point", model.document));
-                // The gutter opens the same menu, at the first char of the row clicked (the fold
-                // buttons, interacted later, stay on top of it).
-                let gutter = ui.interact(
-                    Rect::from_min_max(
-                        viewport.left_top(),
-                        egui::pos2(viewport.left() + gutter_width, viewport.bottom()),
-                    ),
-                    widget_id(model.document).with("gutter"),
-                    egui::Sense::CLICK,
-                );
-                for (response, in_gutter) in [(&output.response, false), (&gutter, true)] {
-                    if !response.secondary_clicked() {
-                        continue;
-                    }
-                    if !model.active {
+                    // A click in another view's text (beside it, or in another group) gives it the focus.
+                    if !model.active
+                        && (output.response.clicked() || output.response.gained_focus())
+                    {
                         events.push(UiEvent::FocusView(model.document));
                     }
-                    if let Some(pointer) = response.interact_pointer_pos() {
-                        let at = if in_gutter {
-                            egui::vec2(0.0, pointer.y - origin.y)
-                        } else {
-                            pointer - origin
-                        };
-                        let point = galley.cursor_from_pos(at).ccursor.index;
-                        let keys = input::modifier_names(ctx.input(|i| i.modifiers));
-                        ctx.data_mut(|d| d.insert_temp(menu_point, (point, keys)));
+                    let text = output.galley.text();
+                    // A right click keeps the selection (its menu's Copy is about it), as in Sublime.
+                    let kept = context_menu::keep_selection(
+                        &ctx,
+                        id,
+                        &output.response,
+                        before_right_press,
+                    );
+                    // Ctrl + click, Alt + click, column drags…: several selections, the use cases'.
+                    let layer = ui.layer_id();
+                    let text_area = output.response.rect.intersect(viewport);
+                    let in_text = |pos: egui::Pos2| {
+                        text_area.contains(pos)
+                            && pos.x >= viewport.left() + gutter_width
+                            && ctx.layer_id_at(pos) == Some(layer)
+                    };
+                    let dragged = drag_select::follow(
+                        &ctx,
+                        &drag_select::Text {
+                            id,
+                            document: model.document,
+                            galley: &output.galley,
+                            origin: output.galley_pos,
+                            char_width,
+                            mousemap: &model.mousemap,
+                        },
+                        before_drag,
+                        in_text,
+                        events,
+                    );
+                    if dragged.selection.is_some() && !model.active {
+                        events.push(UiEvent::FocusView(model.document));
                     }
-                }
-                let (point, modifier_keys) = ctx
-                    .data(|d| d.get_temp::<(usize, Vec<String>)>(menu_point))
-                    .unwrap_or((selection.head, Vec::new()));
-                let target = ContextMenuTarget::Text {
-                    document: model.document,
-                    point,
-                    modifier_keys,
-                };
-                context_menu::attach(&output.response, target.clone(), menu, events);
-                context_menu::attach(&gutter, target, menu, events);
-                let caret = galley
-                    .pos_from_ccursor(CCursor::new(selection.head))
-                    .translate(origin.to_vec2());
-
-                let mut shapes = Vec::new();
-                // Only the view with the focus shows its carets and their lines, as in Sublime 4215
-                // (not one in another group, nor with the focus in a panel).
-                let focused = ctx.memory(|m| m.has_focus(id));
-                if model.highlight_line && focused {
-                    // The row of every caret (the primary one as the widget has it now).
-                    let carets = std::iter::once(selection)
-                        .chain(model.extra_selections.iter().copied())
-                        .filter(Selection::is_empty);
-                    for caret in carets {
-                        let at = galley
-                            .pos_from_ccursor(CCursor::new(caret.head))
-                            .translate(origin.to_vec2());
-                        shapes.push(Shape::rect_filled(
-                            Rect::from_min_max(
-                                egui::pos2(viewport.left(), at.top()),
-                                egui::pos2(viewport.right(), at.top() + row_height),
-                            ),
-                            0.0,
-                            colors.line_highlight,
+                    let kept = kept.or(dragged.selection);
+                    let selection = kept
+                        .or(output.cursor_range.map(|r| r.as_ccursor_range()))
+                        .map(|r| Selection::new(r.secondary.index, r.primary.index))
+                        .unwrap_or(model.selection);
+                    if output.response.clicked()
+                        || output
+                            .response
+                            .drag_started_by(egui::PointerButton::Primary)
+                    {
+                        events.push(UiEvent::TextClicked(model.document));
+                    }
+                    if output.response.changed() {
+                        events.push(UiEvent::TextEdited(model.document));
+                    }
+                    if selection != model.selection || output.response.changed() {
+                        events.push(UiEvent::SelectionChanged(model.document, selection));
+                    }
+                    if output.response.double_clicked() {
+                        if let Some(pointer) = output.response.interact_pointer_pos() {
+                            let at = output.galley.cursor_from_pos(pointer - output.galley_pos);
+                            events
+                                .push(UiEvent::TextDoubleClicked(model.document, at.ccursor.index));
+                        }
+                    }
+                    // A mouse binding's command on release, about the selection the click made.
+                    if let Some(command) = dragged.release {
+                        events.push(UiEvent::RunCommand(command));
+                    }
+                    if output.response.changed() && !typed.is_empty() {
+                        events.push(UiEvent::TextTyped(
+                            model.document,
+                            std::mem::take(&mut typed),
                         ));
                     }
-                }
-                for ruler in &model.rulers {
-                    let x = origin.x + ruler.column as f32 * char_width;
-                    shapes.extend(ruler_shapes(ruler, x, viewport, colors.guide));
-                }
-                shapes.extend(find_match_shapes(
-                    model,
-                    text,
-                    galley,
-                    origin,
-                    viewport,
-                    char_width,
-                    colors.find_highlight,
-                ));
-                for &(start, _) in &model.folds {
-                    let at = galley
-                        .pos_from_ccursor(CCursor::new(start))
-                        .translate(origin.to_vec2());
-                    let marker = Rect::from_min_size(
-                        egui::pos2(at.left() + char_width * 0.5, at.top() + 1.0),
-                        Vec2::new(char_width * FOLD_MARKER_COLUMNS, row_height - 2.0),
+
+                    let galley = &output.galley;
+                    let origin = output.galley_pos;
+                    // A right click: the menu of the char clicked (its view takes the focus first).
+                    let menu_point = Id::new(("context_menu_point", model.document));
+                    // The gutter opens the same menu, at the first char of the row clicked (the fold
+                    // buttons, interacted later, stay on top of it).
+                    let gutter = ui.interact(
+                        Rect::from_min_max(
+                            viewport.left_top(),
+                            egui::pos2(viewport.left() + gutter_width, viewport.bottom()),
+                        ),
+                        widget_id(model.document).with("gutter"),
+                        egui::Sense::CLICK,
                     );
-                    if !viewport.intersects(marker) {
-                        continue;
+                    for (response, in_gutter) in [(&output.response, false), (&gutter, true)] {
+                        if !response.secondary_clicked() {
+                            continue;
+                        }
+                        if !model.active {
+                            events.push(UiEvent::FocusView(model.document));
+                        }
+                        if let Some(pointer) = response.interact_pointer_pos() {
+                            let at = if in_gutter {
+                                egui::vec2(0.0, pointer.y - origin.y)
+                            } else {
+                                pointer - origin
+                            };
+                            let point = galley.cursor_from_pos(at).ccursor.index;
+                            let keys = input::modifier_names(ctx.input(|i| i.modifiers));
+                            ctx.data_mut(|d| d.insert_temp(menu_point, (point, keys)));
+                        }
                     }
-                    let response =
-                        ui.interact(marker, id.with(("fold", start)), egui::Sense::CLICK);
-                    shapes.push(Shape::rect_filled(
-                        marker,
-                        3.0,
-                        if response.hovered() {
-                            colors.selection
-                        } else {
-                            colors.line_highlight
-                        },
-                    ));
-                    shapes.push(Shape::rect_stroke(
-                        marker,
-                        3.0,
-                        Stroke::new(1.0_f32, colors.guide),
-                        egui::StrokeKind::Inside,
-                    ));
-                    shapes.push(ctx.fonts(|f| {
-                        Shape::text(
-                            f,
-                            marker.center(),
-                            Align2::CENTER_CENTER,
-                            "...",
-                            font.clone(),
-                            colors.foreground,
-                        )
-                    }));
-                    if response.clicked() {
-                        events.push(UiEvent::Unfold(model.document, start));
+                    let (point, modifier_keys) = ctx
+                        .data(|d| d.get_temp::<(usize, Vec<String>)>(menu_point))
+                        .unwrap_or((selection.head, Vec::new()));
+                    let target = ContextMenuTarget::Text {
+                        document: model.document,
+                        point,
+                        modifier_keys,
+                    };
+                    context_menu::attach(&output.response, target.clone(), menu, events);
+                    context_menu::attach(&gutter, target, menu, events);
+                    let caret = galley
+                        .pos_from_ccursor(CCursor::new(selection.head))
+                        .translate(origin.to_vec2());
+
+                    let mut shapes = Vec::new();
+                    // Only the view with the focus shows its carets and their lines, as in Sublime 4215
+                    // (not one in another group, nor with the focus in a panel).
+                    let focused = ctx.memory(|m| m.has_focus(id));
+                    if model.highlight_line && focused {
+                        // The row of every caret (the primary one as the widget has it now).
+                        let carets = std::iter::once(selection)
+                            .chain(model.extra_selections.iter().copied())
+                            .filter(Selection::is_empty);
+                        for caret in carets {
+                            let at = galley
+                                .pos_from_ccursor(CCursor::new(caret.head))
+                                .translate(origin.to_vec2());
+                            shapes.push(Shape::rect_filled(
+                                Rect::from_min_max(
+                                    egui::pos2(viewport.left(), at.top()),
+                                    egui::pos2(viewport.right(), at.top() + row_height),
+                                ),
+                                0.0,
+                                colors.line_highlight,
+                            ));
+                        }
                     }
-                }
-                let visible = visible_chars(galley, origin, viewport);
-                events.push(UiEvent::VisibleRange(
-                    model.document,
-                    visible.start,
-                    visible.end,
-                ));
-                for (regions, &color) in model.regions.iter().zip(&region_colors) {
-                    shapes.extend(region_shapes(
-                        regions,
-                        color,
+                    for ruler in &model.rulers {
+                        let x = origin.x + inset.get() + ruler.column as f32 * char_width;
+                        shapes.extend(ruler_shapes(ruler, x, viewport, colors.guide));
+                    }
+                    shapes.extend(find_match_shapes(
+                        model,
+                        text,
+                        galley,
+                        origin,
+                        viewport,
+                        char_width,
+                        colors.find_highlight,
+                    ));
+                    for &(start, _) in &model.folds {
+                        let at = galley
+                            .pos_from_ccursor(CCursor::new(start))
+                            .translate(origin.to_vec2());
+                        let glyphs = padding.glyphs_in(at);
+                        let marker = Rect::from_min_size(
+                            egui::pos2(at.left() + char_width * 0.5, glyphs.top() + 1.0),
+                            Vec2::new(char_width * FOLD_MARKER_COLUMNS, padding.glyphs - 2.0),
+                        );
+                        if !viewport.intersects(marker) {
+                            continue;
+                        }
+                        let response =
+                            ui.interact(marker, id.with(("fold", start)), egui::Sense::CLICK);
+                        shapes.push(Shape::rect_filled(
+                            marker,
+                            3.0,
+                            if response.hovered() {
+                                colors.selection
+                            } else {
+                                colors.line_highlight
+                            },
+                        ));
+                        shapes.push(Shape::rect_stroke(
+                            marker,
+                            3.0,
+                            Stroke::new(1.0_f32, colors.guide),
+                            egui::StrokeKind::Inside,
+                        ));
+                        shapes.push(ctx.fonts(|f| {
+                            Shape::text(
+                                f,
+                                marker.center(),
+                                Align2::CENTER_CENTER,
+                                "...",
+                                font.clone(),
+                                colors.foreground,
+                            )
+                        }));
+                        if response.clicked() {
+                            events.push(UiEvent::Unfold(model.document, start));
+                        }
+                    }
+                    let visible = visible_chars(galley, origin, viewport);
+                    events.push(UiEvent::VisibleRange(
+                        model.document,
+                        visible.start,
+                        visible.end,
+                    ));
+                    for (regions, &color) in model.regions.iter().zip(&region_colors) {
+                        shapes.extend(region_shapes(
+                            regions,
+                            color,
+                            galley,
+                            origin,
+                            visible.clone(),
+                            char_width,
+                            padding,
+                        ));
+                    }
+                    for extra in &model.extra_selections {
+                        for rect in range_rects(galley, extra.start(), extra.end()) {
+                            shapes.push(Shape::rect_filled(
+                                rect.translate(origin.to_vec2()),
+                                0.0,
+                                colors.selection,
+                            ));
+                        }
+                    }
+                    shapes.extend(selection_match_shapes(
+                        model,
                         galley,
                         origin,
                         visible.clone(),
-                        char_width,
+                        colors.highlight,
                     ));
-                }
-                for extra in &model.extra_selections {
-                    for rect in range_rects(galley, extra.start(), extra.end()) {
-                        shapes.push(Shape::rect_filled(
-                            rect.translate(origin.to_vec2()),
-                            0.0,
-                            colors.selection,
-                        ));
-                    }
-                }
-                shapes.extend(selection_match_shapes(
-                    model,
-                    galley,
-                    origin,
-                    visible.clone(),
-                    colors.highlight,
-                ));
-                let caret_alpha = if focused {
-                    carets_alpha(ui, id, model, selection)
-                } else {
-                    0.0
-                };
-                if model.caret.block && caret_alpha > 0.0 {
-                    shapes.extend(block_caret_shapes(
-                        model,
-                        galley,
-                        origin,
-                        selection,
-                        char_width,
-                        &block_caret,
-                        caret_alpha,
-                    ));
-                }
-                ui.painter().set(background, Shape::Vec(shapes));
-                ui.painter()
-                    .extend(mark_underlines(&marks, galley, origin, text));
-                // Guides, white space and labels go over the selection, as in Sublime (they keep out
-                // of the glyphs).
-                let mut over = indent_guide_shapes(
-                    model, text, galley, origin, viewport, char_width, row_height, &colors,
-                );
-                over.extend(white_space_shapes(
-                    model,
-                    text,
-                    galley,
-                    origin,
-                    viewport,
-                    char_width,
-                    colors.white_space(),
-                ));
-                over.extend(label_shapes(
-                    &ctx, model, text, galley, origin, viewport, &font, char_width, &colors,
-                ));
-                ui.painter().extend(over);
-                if caret_alpha > 0.0 {
-                    ui.painter().extend(if model.caret.block {
-                        block_caret_underlines(
+                    let caret_alpha = if focused {
+                        carets_alpha(ui, id, model, selection)
+                    } else {
+                        0.0
+                    };
+                    if model.caret.block && caret_alpha > 0.0 {
+                        shapes.extend(block_caret_shapes(
                             model,
                             galley,
                             origin,
                             selection,
                             char_width,
-                            block_caret.underline.gamma_multiply(caret_alpha),
-                        )
-                    } else {
-                        caret_shapes(
-                            model,
-                            galley,
-                            origin,
-                            selection,
-                            colors.caret.gamma_multiply(caret_alpha),
-                        )
-                    });
-                }
-
-                paint_gutter(
-                    ui,
-                    model,
-                    text,
-                    galley,
-                    origin,
-                    viewport,
-                    gutter_width,
-                    char_width,
-                    row_height,
-                    &font,
-                    &colors,
-                    selection,
-                    focused,
-                    events,
-                );
-                paint_region_icons(
-                    ui,
-                    model,
-                    &region_colors,
-                    galley,
-                    origin,
-                    viewport,
-                    gutter_width,
-                    char_width,
-                    row_height,
-                );
-
-                let html_colors = HtmlColors {
-                    foreground: colors.foreground,
-                    background: colors.background,
-                    link: colors.caret,
-                };
-                let html_size = font.size * 0.9;
-                show_phantoms(
-                    ui,
-                    model,
-                    text,
-                    galley,
-                    origin,
-                    viewport,
-                    &phantom_sizes,
-                    (char_width, row_height),
-                    html_size,
-                    &html_colors,
-                    &colors,
-                    events,
-                );
-                show_annotations(
-                    ui,
-                    model,
-                    &region_colors,
-                    galley,
-                    origin,
-                    viewport,
-                    char_width,
-                    html_size,
-                    &html_colors,
-                    &colors,
-                    events,
-                );
-                if let Some(popup) = &model.popup {
-                    show_popup(
-                        ui,
-                        model.document,
-                        popup,
+                            &block_caret,
+                            caret_alpha,
+                        ));
+                    }
+                    ui.painter().set(background, Shape::Vec(shapes));
+                    ui.painter()
+                        .extend(mark_underlines(&marks, galley, origin, text, padding));
+                    // Guides, white space and labels go over the selection, as in Sublime (they keep out
+                    // of the glyphs).
+                    let mut over = indent_guide_shapes(
+                        model, text, galley, origin, viewport, char_width, row_height, &colors,
+                    );
+                    over.extend(white_space_shapes(
+                        model,
+                        text,
                         galley,
                         origin,
                         viewport,
+                        char_width,
+                        padding,
+                        colors.white_space(),
+                    ));
+                    over.extend(label_shapes(
+                        &ctx, model, text, galley, origin, viewport, &font, padding, char_width,
+                        &colors,
+                    ));
+                    ui.painter().extend(over);
+                    if caret_alpha > 0.0 {
+                        ui.painter().extend(if model.caret.block {
+                            block_caret_underlines(
+                                model,
+                                galley,
+                                origin,
+                                selection,
+                                char_width,
+                                block_caret.underline.gamma_multiply(caret_alpha),
+                            )
+                        } else {
+                            caret_shapes(
+                                model,
+                                galley,
+                                origin,
+                                selection,
+                                padding,
+                                colors.caret.gamma_multiply(caret_alpha),
+                            )
+                        });
+                    }
+
+                    paint_gutter(
+                        ui,
+                        model,
+                        text,
+                        galley,
+                        origin,
+                        viewport,
+                        gutter_width,
+                        char_width,
+                        padding,
+                        &font,
+                        &colors,
+                        selection,
+                        focused,
+                        events,
+                    );
+                    paint_region_icons(
+                        ui,
+                        model,
+                        &region_colors,
+                        galley,
+                        origin,
+                        viewport,
+                        gutter_width,
+                        char_width,
+                        padding,
+                    );
+
+                    let html_colors = HtmlColors {
+                        foreground: colors.foreground,
+                        background: colors.background,
+                        link: colors.caret,
+                    };
+                    let html_size = font.size * 0.9;
+                    show_phantoms(
+                        ui,
+                        model,
+                        text,
+                        galley,
+                        origin,
+                        viewport,
+                        &phantom_sizes,
+                        (char_width, row_height),
                         html_size,
                         &html_colors,
                         &colors,
                         events,
                     );
-                }
-                if let Some(list) = &model.auto_complete {
-                    show_auto_complete(
+                    show_annotations(
                         ui,
-                        model.document,
-                        list,
+                        model,
+                        &region_colors,
                         galley,
                         origin,
                         viewport,
-                        &font,
-                        row_height,
+                        char_width,
+                        html_size,
                         &html_colors,
                         &colors,
                         events,
                     );
-                }
-                if model.report_hover {
-                    report_hover(
-                        ui,
-                        model,
-                        &model.phantoms,
-                        galley,
-                        origin,
-                        viewport,
-                        gutter_width,
-                        events,
-                    );
-                }
+                    if let Some(popup) = &model.popup {
+                        show_popup(
+                            ui,
+                            model.document,
+                            popup,
+                            galley,
+                            origin,
+                            viewport,
+                            html_size,
+                            &html_colors,
+                            &colors,
+                            events,
+                        );
+                    }
+                    if let Some(list) = &model.auto_complete {
+                        show_auto_complete(
+                            ui,
+                            model.document,
+                            list,
+                            galley,
+                            origin,
+                            viewport,
+                            &font,
+                            padding.glyphs,
+                            &html_colors,
+                            &colors,
+                            events,
+                        );
+                    }
+                    if model.report_hover {
+                        report_hover(
+                            ui,
+                            model,
+                            &model.phantoms,
+                            galley,
+                            origin,
+                            viewport,
+                            gutter_width,
+                            events,
+                        );
+                    }
 
-                if reveal {
-                    ui.scroll_to_rect(
-                        caret.expand2(egui::vec2(char_width * 4.0, row_height * 4.0)),
-                        None,
-                    );
-                }
-                if let Some((point, center, _)) = show {
-                    let at = galley
-                        .pos_from_ccursor(CCursor::new(point))
-                        .translate(origin.to_vec2());
-                    let align = center.then_some(egui::Align::Center);
-                    ui.scroll_to_rect(
-                        at.expand2(egui::vec2(char_width * 4.0, row_height * 2.0)),
-                        align,
-                    );
-                }
-                // Long lines must not show in the minimap's strip and the bar's lane (the bar is
-                // painted after the content, so over this).
-                if reserved > 0.0 {
-                    ui.painter().rect_filled(
-                        Rect::from_min_max(egui::pos2(viewport.right(), shown.top()), shown.max),
-                        0.0,
-                        colors.background,
-                    );
-                }
-                (galley.clone(), selection)
+                    // `scroll_context_lines` around the caret: after a command's selection, and after
+                    // the widget moved its caret (it scrolled to the caret alone already).
+                    let moved = selection.head != model.selection.head;
+                    if reveal || (moved && model.scroll_context_lines > 0) {
+                        let horizontal = if reveal { char_width * 4.0 } else { 0.0 };
+                        ui.scroll_to_rect(
+                            scrolling::reveal_rect(
+                                caret,
+                                model.scroll_context_lines,
+                                row_height,
+                                viewport.height(),
+                                horizontal,
+                            ),
+                            None,
+                        );
+                    }
+                    if let Some((point, center, _)) = show {
+                        let at = galley
+                            .pos_from_ccursor(CCursor::new(point))
+                            .translate(origin.to_vec2());
+                        let align = center.then_some(egui::Align::Center);
+                        ui.scroll_to_rect(
+                            at.expand2(egui::vec2(char_width * 4.0, row_height * 2.0)),
+                            align,
+                        );
+                    }
+                    // Long lines must not show in the minimap's strip and the bar's lane (the bar is
+                    // painted after the content, so over this).
+                    if reserved > 0.0 {
+                        ui.painter().rect_filled(
+                            Rect::from_min_max(
+                                egui::pos2(viewport.right(), shown.top()),
+                                shown.max,
+                            ),
+                            0.0,
+                            colors.background,
+                        );
+                    }
+                    (galley.clone(), selection)
+                })
+                .inner
             })
-            .inner
-        });
+    });
 
     if let Some(settings) = model.minimap.as_ref().filter(|_| minimap_width > 0.0) {
         let inner = scroll.inner_rect;
@@ -709,6 +839,11 @@ pub fn show(
             selection: selection.start()..selection.end(),
             regions: &model.regions,
             region_colors: &region_colors,
+            scroll_x: if settings.horizontal_scrolling {
+                scroll.state.offset.x
+            } else {
+                0.0
+            },
         };
         let minimap_colors = minimap::Colors {
             background: colors.background,
@@ -747,23 +882,24 @@ pub fn show(
         ctx.request_repaint();
         events.push(UiEvent::ViewportScrolled(model.document));
     }
-    let text_width = (scroll.inner_rect.width() - reserved - gutter_width).max(0.0);
+    let text_width = (scroll.inner_rect.width() - reserved - gutter_width - model.margin).max(0.0);
     events.push(UiEvent::ViewGeometry(
         model.document,
         ViewGeometry {
             line_height: row_height,
+            line_padding_top: padding.top,
             em_width: char_width,
             viewport_position: (offset.x, offset.y),
             viewport_extent: (text_width, scroll.inner_rect.height()),
-            // The text widget's margin is 4 points.
-            text_origin: (gutter_width + 4.0, 0.0),
-            tab_width: egui::epaint::text::TAB_SIZE,
-            wrap_columns: model.word_wrap.then(|| {
-                let wrap_width =
-                    (scroll.inner_rect.width() - reserved - gutter_width - char_width * 2.0)
-                        .max(char_width * 10.0);
-                (wrap_width / char_width).floor() as usize
-            }),
+            text_origin: (gutter_width + inset.get(), 0.0),
+            tab_size: model.tab_size,
+            wrap_columns: wrap_columns(
+                model,
+                scroll.inner_rect.width() - reserved,
+                gutter_width + model.margin,
+                char_width,
+            ),
+            indent_subsequent_lines: model.indent_subsequent_lines,
         },
     ));
 
@@ -910,6 +1046,7 @@ fn region_shapes(
     origin: egui::Pos2,
     visible: Range<usize>,
     char_width: f32,
+    padding: RowPadding,
 ) -> Vec<Shape> {
     let mut shapes = Vec::new();
     let stroke = Stroke::new(1.0_f32, color);
@@ -954,7 +1091,7 @@ fn region_shapes(
                 ));
             }
             if let Some(underline) = regions.underline {
-                shapes.extend(underline_shapes(underline, rect, stroke));
+                shapes.extend(underline_shapes(underline, padding.glyphs_in(rect), stroke));
             }
         }
     }
@@ -988,6 +1125,7 @@ fn mark_underlines(
     galley: &egui::Galley,
     origin: egui::Pos2,
     text: &str,
+    padding: RowPadding,
 ) -> Vec<Shape> {
     let len = text.chars().count();
     let mut shapes = Vec::new();
@@ -998,7 +1136,7 @@ fn mark_underlines(
         for rect in range_rects(galley, range.start, range.end) {
             shapes.extend(underline_shapes(
                 underline,
-                rect.translate(origin.to_vec2()),
+                padding.glyphs_in(rect.translate(origin.to_vec2())),
                 Stroke::new(1.0_f32, mark.color),
             ));
         }
@@ -1051,10 +1189,11 @@ fn selection_match_shapes(
         .collect()
 }
 
-/// An underline under `rect` (a row of text): a pixel line on the row's last pixels, under the
-/// glyphs' descent (Sublime 4215 draws it 2 pixels under it, which its rows have room for: 3
-/// above their bottom); stippled is one pixel in two, as there. Drawn as rectangles, which egui
-/// does not anti-alias (a dot of one pixel stays one).
+/// An underline under `rect` (a row of text, without its `line_padding_*`: Sublime 4215 draws
+/// it right under the glyphs, not at the padded row's bottom): a pixel line on the row's last
+/// pixels, under the glyphs' descent (Sublime draws it 2 pixels under it, which its rows have
+/// room for: 3 above their bottom); stippled is one pixel in two, as there. Drawn as
+/// rectangles, which egui does not anti-alias (a dot of one pixel stays one).
 fn underline_shapes(underline: Underline, rect: Rect, stroke: Stroke) -> Vec<Shape> {
     let y = (rect.bottom() - stroke.width.round().max(1.0)).floor();
     let (left, right) = (rect.left().round(), rect.right().round());
@@ -1115,7 +1254,7 @@ fn paint_region_icons(
     viewport: Rect,
     gutter_width: f32,
     char_width: f32,
-    row_height: f32,
+    padding: RowPadding,
 ) {
     let gutter = Rect::from_min_max(
         viewport.left_top(),
@@ -1123,9 +1262,9 @@ fn paint_region_icons(
     );
     let painter = ui.painter().with_clip_rect(gutter);
     let visible = visible_chars(galley, origin, viewport);
-    let size = icon_size(row_height);
+    let size = icon_size(padding.glyphs);
     let x = gutter.left() + char_width * 0.3 + size / 2.0;
-    let radius = (row_height * 0.22).max(2.0);
+    let radius = (padding.glyphs * 0.22).max(2.0);
     for (regions, &color) in model.regions.iter().zip(region_colors) {
         // Sublime 4215 draws no icon for a region set without a scope (checked by running it).
         if regions.icon.is_empty() || regions.scope.is_empty() {
@@ -1142,9 +1281,12 @@ fn paint_region_icons(
             .iter()
             .filter(|r| r.end >= visible.start && r.start <= visible.end)
         {
-            let y = galley
-                .pos_from_ccursor(CCursor::new(range.start))
-                .translate(origin.to_vec2())
+            let y = padding
+                .glyphs_in(
+                    galley
+                        .pos_from_ccursor(CCursor::new(range.start))
+                        .translate(origin.to_vec2()),
+                )
                 .center()
                 .y;
             let center = egui::pos2(x, y);
@@ -1254,22 +1396,26 @@ fn carets_alpha(ui: &egui::Ui, id: Id, model: &EditorViewModel, selection: Selec
 }
 
 /// Every caret, as `caret_style` and `caret_extra_*` say: 1 + `caret_extra_width` pixels wide
-/// from the caret's left edge, from `caret_extra_top` above its row to `caret_extra_bottom`
-/// below it.
+/// from the caret's left edge, from `caret_extra_top` above its row's glyphs to
+/// `caret_extra_bottom` below them (`line_padding_*` do not count).
 fn caret_shapes(
     model: &EditorViewModel,
     galley: &egui::Galley,
     origin: egui::Pos2,
     selection: Selection,
+    padding: RowPadding,
     color: Color32,
 ) -> Vec<Shape> {
     let style = model.caret;
     std::iter::once(selection.head)
         .chain(model.extra_selections.iter().map(|s| s.head))
         .map(|head| {
-            let at = galley
-                .pos_from_ccursor(CCursor::new(head))
-                .translate(origin.to_vec2());
+            // `caret_extra_*` count from the glyphs, not from the padded row (Sublime 4215).
+            let at = padding.glyphs_in(
+                galley
+                    .pos_from_ccursor(CCursor::new(head))
+                    .translate(origin.to_vec2()),
+            );
             let rect = Rect::from_min_max(
                 egui::pos2(at.left().round(), at.top() - style.extra_top),
                 egui::pos2(
@@ -1303,8 +1449,9 @@ fn char_rect(galley: &egui::Galley, origin: egui::Pos2, index: usize, char_width
     )
 }
 
-/// `block_caret` on carets: a box over the next char, the row's height (`caret_extra_*` do not
-/// count), filled and bordered with the scheme's colors. Painted under the text.
+/// `block_caret` on carets: a box over the next char, the row's height (`line_padding_*`
+/// included, `caret_extra_*` not), filled and bordered with the scheme's colors. Painted under
+/// the text.
 fn block_caret_shapes(
     model: &EditorViewModel,
     galley: &egui::Galley,
@@ -1333,7 +1480,8 @@ fn block_caret_shapes(
 }
 
 /// `block_caret` on selections: a 2-pixel line in `block_caret_underline` under the selected char
-/// next to the head (`hello|` under `o`; reversed, under `h`). Painted over the selection.
+/// next to the head (`hello|` under `o`; reversed, under `h`), on the row's last pixels
+/// (`line_padding_bottom` included, as Sublime 4215 draws it). Painted over the selection.
 fn block_caret_underlines(
     model: &EditorViewModel,
     galley: &egui::Galley,
@@ -1371,13 +1519,14 @@ fn paint_gutter(
     viewport: Rect,
     gutter_width: f32,
     char_width: f32,
-    row_height: f32,
+    padding: RowPadding,
     font: &FontId,
     colors: &Colors,
     selection: Selection,
     focused: bool,
     events: &mut Vec<UiEvent>,
 ) {
+    let row_height = padding.row_height();
     let gutter = Rect::from_min_max(
         viewport.left_top(),
         egui::pos2(viewport.left() + gutter_width, viewport.bottom()),
@@ -1400,6 +1549,8 @@ fn paint_gutter(
         if y > viewport.bottom() {
             break;
         }
+        // Numbers and fold arrows go by the row's glyphs (`line_padding_*` around them).
+        let glyphs_top = y + padding.top;
         // A folded line's rows have no height (`hide_folds`): no number.
         let shown = row.rect.height() > row_height * 0.5;
         if starts_line && shown && y + row_height >= viewport.top() {
@@ -1408,7 +1559,7 @@ fn paint_gutter(
                 if button.folded || gutter_hovered || !model.fade_fold_buttons {
                     let center = egui::pos2(
                         gutter.right() - fold_column / 2.0 - char_width * 0.5,
-                        y + row_height / 2.0,
+                        glyphs_top + padding.glyphs / 2.0,
                     );
                     let hit = Rect::from_center_size(center, Vec2::new(fold_column, row_height));
                     let response = ui.interact(
@@ -1448,7 +1599,7 @@ fn paint_gutter(
                 line + 1
             };
             painter.text(
-                egui::pos2(gutter.right() - char_width * 1.5 - fold_column, y),
+                egui::pos2(gutter.right() - char_width * 1.5 - fold_column, glyphs_top),
                 Align2::RIGHT_TOP,
                 number.to_string(),
                 font.clone(),
@@ -1464,6 +1615,23 @@ fn paint_gutter(
             line += 1;
         }
     }
+}
+
+/// The columns a row may take: none without `word_wrap`; `wrap_width`, or with `wrap_width_style`
+/// `"min"` the view's width when it is narrower; with `wrap_width` 0 the view's width (`width`,
+/// the gutter with the margin, `left`, and two chars' room on the right taken away).
+fn wrap_columns(model: &EditorViewModel, width: f32, left: f32, char_width: f32) -> Option<usize> {
+    if !model.word_wrap {
+        return None;
+    }
+    let view = ((width - left - char_width * 2.0) / char_width)
+        .floor()
+        .max(10.0) as usize;
+    Some(match model.wrap_width {
+        0 => view,
+        columns if model.wrap_width_min => columns.min(view),
+        columns => columns,
+    })
 }
 
 /// The gutter's column for fold arrows, right of the line numbers (none without `fold_buttons`).
@@ -1567,11 +1735,17 @@ fn make_room_for_phantoms(
     }
 }
 
-/// The labels control characters and Unicode white space are drawn as (`<0x07>`, `<NBSP>`), as
-/// Sublime draws them: the char itself takes no room and the label takes its place.
-fn labels(text: &str, model: &EditorViewModel) -> Vec<(usize, String)> {
-    let (style, unicode) = model.control_characters;
-    white_space::control_labels(text, style, unicode)
+/// The labels control characters, Unicode white space and bidi controls are drawn as (`<0x07>`,
+/// `<NBSP>`, `<RLO>`), as Sublime draws them: the char itself takes no room and the label takes its
+/// place. A hidden char (a bidi control with `draw_unicode_bidi` false) has no label.
+fn labels(text: &str, model: &EditorViewModel) -> Vec<(usize, Option<String>)> {
+    white_space::control_labels(text, model.control_characters)
+        .into_iter()
+        .map(|(point, drawn)| match drawn {
+            white_space::Drawn::Label(label) => (point, Some(label)),
+            white_space::Drawn::Hidden => (point, None),
+        })
+        .collect()
 }
 
 /// The width of a label box.
@@ -1583,7 +1757,8 @@ fn label_width(label: &str, char_width: f32) -> f32 {
 const LABEL_SCALE: f32 = 0.85;
 
 /// Room for the labels: each labelled char gets a tiny transparent font and the char after it
-/// moves aside by the label's width (a label at the very end of the text gets no room).
+/// moves aside by the label's width (a label at the very end of the text gets no room); a hidden
+/// char gets only the tiny transparent font.
 fn make_room_for_labels(
     job: &mut egui::text::LayoutJob,
     text: &str,
@@ -1598,6 +1773,9 @@ fn make_room_for_labels(
         let format = &mut job.sections[section].format;
         format.font_id.size = 1.0;
         format.color = Color32::TRANSPARENT;
+        let Some(label) = label else {
+            continue;
+        };
         let next = byte + text[byte..].chars().next().map_or(0, char::len_utf8);
         if next < text.len() {
             if let Some(after) = isolate(job, next, false) {
@@ -1617,6 +1795,7 @@ fn label_shapes(
     origin: egui::Pos2,
     viewport: Rect,
     font: &FontId,
+    padding: RowPadding,
     char_width: f32,
     colors: &Colors,
 ) -> Vec<Shape> {
@@ -1626,10 +1805,15 @@ fn label_shapes(
     let from = char_to_byte(text, visible.start);
     let to = char_to_byte(text, visible.end + 1);
     for (offset, label) in labels(&text[from..to], model) {
+        let Some(label) = label else {
+            continue;
+        };
         let point = visible.start + offset;
-        let at = galley
-            .pos_from_ccursor(CCursor::new(point))
-            .translate(origin.to_vec2());
+        let at = padding.glyphs_in(
+            galley
+                .pos_from_ccursor(CCursor::new(point))
+                .translate(origin.to_vec2()),
+        );
         let width = label_width(&label, char_width);
         let rect = Rect::from_min_max(
             egui::pos2(at.left() + 1.0, at.top() + 2.0),
@@ -1655,7 +1839,9 @@ fn label_shapes(
     shapes
 }
 
-/// The marks of the spaces (a dot) and tabs (a line to the tab's end) `draw_white_space` draws.
+/// The marks of the spaces (a dot) and tabs (a line to the tab's end) `draw_white_space` draws,
+/// across the middle of the glyphs.
+#[allow(clippy::too_many_arguments)]
 fn white_space_shapes(
     model: &EditorViewModel,
     text: &str,
@@ -1663,6 +1849,7 @@ fn white_space_shapes(
     origin: egui::Pos2,
     viewport: Rect,
     char_width: f32,
+    padding: RowPadding,
     color: Color32,
 ) -> Vec<Shape> {
     let visible = visible_chars(galley, origin, viewport);
@@ -1687,7 +1874,7 @@ fn white_space_shapes(
         } else {
             at.left() + char_width
         };
-        let y = at.center().y;
+        let y = padding.glyphs_in(at).center().y;
         match c {
             '\t' => shapes.push(Shape::line_segment(
                 [
@@ -1889,37 +2076,6 @@ fn hide_folds(
     }
 }
 
-/// Splits the job's sections so that one starts at `byte` (and, with `one_char`, ends after that
-/// char); its index.
-fn isolate(job: &mut egui::text::LayoutJob, byte: usize, one_char: bool) -> Option<usize> {
-    let split = |job: &mut egui::text::LayoutJob, at: usize| -> Option<usize> {
-        let index = job
-            .sections
-            .iter()
-            .position(|s| s.byte_range.start <= at && at < s.byte_range.end)?;
-        if job.sections[index].byte_range.start == at {
-            return Some(index);
-        }
-        let mut second = job.sections[index].clone();
-        second.byte_range.start = at;
-        second.leading_space = 0.0;
-        job.sections[index].byte_range.end = at;
-        job.sections.insert(index + 1, second);
-        Some(index + 1)
-    };
-    let index = split(job, byte)?;
-    if one_char {
-        let next = job.text[byte..]
-            .chars()
-            .next()
-            .map_or(byte, |c| byte + c.len_utf8());
-        if next < job.text.len() {
-            split(job, next);
-        }
-    }
-    Some(index)
-}
-
 /// Plugins' phantoms on screen, in the room `make_room_for_phantoms` made: inline ones before
 /// the char of their point (or after the line's end), the others under their line, one below
 /// the other (`LAYOUT_BELOW` from their point's column, `LAYOUT_BLOCK` from the left edge). Their
@@ -1972,7 +2128,8 @@ fn show_phantoms(
                 let x = if phantom.layout == PhantomLayout::Below {
                     at.left()
                 } else {
-                    origin.x
+                    // The text's left (its first row starts at `margin` or where it is centered).
+                    origin.x + galley.rows.first().map_or(0.0, |r| r.rect.left())
                 };
                 let position = egui::pos2(x, end.top() + row_height + *used);
                 *used += size.y + 2.0;

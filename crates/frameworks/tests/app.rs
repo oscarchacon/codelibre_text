@@ -1105,3 +1105,290 @@ fn the_pointer_stays_when_told_to() {
         egui::CursorIcon::Text
     );
 }
+
+/// `scroll_context_lines`, `scroll_speed` and `minimap_horizontal_scrolling` (`docs/roadmap.md` 4,
+/// phase 5a).
+fn scrolling_checks(preferences: &str, text: &str) -> ([tempfile::TempDir; 2], Checks) {
+    let data = tempfile::tempdir().unwrap();
+    let files = tempfile::tempdir().unwrap();
+    write_profile(data.path());
+    std::fs::write(
+        data.path()
+            .join("Packages/User/Preferences.sublime-settings"),
+        preferences,
+    )
+    .unwrap();
+    let path = files.path().join("s.txt");
+    std::fs::write(&path, text).unwrap();
+    let checks = start(data.path(), vec![path]);
+    ([data, files], checks)
+}
+
+/// [`scrolling_checks`] on a Markdown file: Monokai's bold and italic text.
+fn font_checks(preferences: &str) -> ([tempfile::TempDir; 2], Checks) {
+    let data = tempfile::tempdir().unwrap();
+    let files = tempfile::tempdir().unwrap();
+    write_profile(data.path());
+    std::fs::write(
+        data.path()
+            .join("Packages/User/Preferences.sublime-settings"),
+        preferences,
+    )
+    .unwrap();
+    let path = files.path().join("fonts.md");
+    std::fs::write(
+        &path,
+        "# A heading\n\nplain, **bold**, *italic* and ***both***\n0O 1lI {}[]() => != ->\n",
+    )
+    .unwrap();
+    let checks = start(data.path(), vec![path]);
+    ([data, files], checks)
+}
+
+/// A monospace family installed where the GUI script runs.
+fn installed_monospace_family() -> &'static str {
+    if cfg!(target_os = "windows") {
+        "Consolas"
+    } else if cfg!(target_os = "macos") {
+        "Menlo"
+    } else {
+        "DejaVu Sans Mono"
+    }
+}
+
+fn numbered_lines(count: usize, width: usize) -> String {
+    (1..=count)
+        .map(|n| format!("line {n} {}\n", "-".repeat(width)))
+        .collect()
+}
+
+#[test]
+#[ignore = "draws the window with a GPU; run by hand and look at target/tmp/gui-checks"]
+fn scrolling_as_drawn() {
+    let (_dirs, mut checks) =
+        scrolling_checks(r#"{ "scroll_context_lines": 5 }"#, &numbered_lines(300, 0));
+    // Arrow Down past the bottom: 5 lines stay in sight under the caret's.
+    for _ in 0..60 {
+        checks.key(Modifiers::NONE, Key::ArrowDown);
+    }
+    checks.shot("sc01_scroll_context_lines_5_below");
+    // And back up past the top: 5 above it.
+    for _ in 0..50 {
+        checks.key(Modifiers::NONE, Key::ArrowUp);
+    }
+    checks.shot("sc02_scroll_context_lines_5_above");
+    // A command's selection (Go to Line 250): line 250 in sight, with its context.
+    checks.key(Modifiers::CTRL, Key::G);
+    checks.type_text("250");
+    checks.key(Modifiers::NONE, Key::Enter);
+    checks.shot("sc03_scroll_context_lines_5_after_a_command");
+}
+
+/// A wheel step of `lines` lines over the text.
+fn wheel(checks: &mut Checks, lines: f32) {
+    checks.hover(500.0, 400.0);
+    checks.harness.input_mut().events.push(Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::Vec2::new(0.0, -lines),
+        modifiers: Modifiers::NONE,
+    });
+    checks.step();
+}
+
+#[test]
+#[ignore = "draws the window with a GPU; run by hand and look at target/tmp/gui-checks"]
+fn the_wheel_as_drawn() {
+    let text = numbered_lines(300, 0);
+    // `scroll_speed: 0`: the whole step in the frame of the wheel (the same 7 lines as sc07,
+    // with no smoothing after it).
+    let (_dirs, mut checks) = scrolling_checks(r#"{ "scroll_speed": 0 }"#, &text);
+    wheel(&mut checks, 3.0);
+    checks.shot("sc05_scroll_speed_0");
+    drop(checks);
+    // `scroll_speed: 3`: three times as far as the default (compare with sc07).
+    let (_dirs, mut checks) = scrolling_checks(r#"{ "scroll_speed": 3 }"#, &text);
+    wheel(&mut checks, 3.0);
+    checks.shot("sc06_scroll_speed_3");
+    drop(checks);
+    let (_dirs, mut checks) = scrolling_checks("{}", &text);
+    wheel(&mut checks, 3.0);
+    checks.shot("sc07_scroll_speed_1");
+}
+
+#[test]
+#[ignore = "draws the window with a GPU; run by hand and look at target/tmp/gui-checks"]
+fn minimap_horizontal_scrolling_as_drawn() {
+    let text = numbered_lines(200, 600);
+    let (_dirs, mut checks) =
+        scrolling_checks(r#"{ "minimap_horizontal_scrolling": true }"#, &text);
+    // The caret at the end of a long line: the text and the minimap scrolled to the right.
+    checks.key(Modifiers::NONE, Key::End);
+    checks.shot("sc08_minimap_horizontal_scrolling");
+    drop(checks);
+    let (_dirs, mut checks) = scrolling_checks("{}", &text);
+    checks.key(Modifiers::NONE, Key::End);
+    checks.shot("sc09_minimap_does_not_scroll_sideways");
+}
+
+/// Sublime 4215's probe for `line_padding_*` (`docs/roadmap.md` 4, phase 5b).
+const PADDING_TEXT: &str =
+    "def f(a):\n\treturn [a, (a + 1)]  # x\n\nhello world\nselected words here\n";
+
+/// The caret in the brackets of the second line, then `selected` selected on the fifth.
+fn padding_pictures(checks: &mut Checks, prefix: &str) {
+    checks.key(Modifiers::NONE, Key::ArrowDown);
+    for _ in 0.."\treturn [a, (a".len() {
+        checks.key(Modifiers::NONE, Key::ArrowRight);
+    }
+    checks.shot(&format!("{prefix}_caret_in_brackets"));
+    for _ in 0..3 {
+        checks.key(Modifiers::NONE, Key::ArrowDown);
+    }
+    checks.key(Modifiers::NONE, Key::Home);
+    for _ in 0.."selected".len() {
+        checks.key(Modifiers::SHIFT, Key::ArrowRight);
+    }
+    checks.shot(&format!("{prefix}_selection"));
+}
+
+#[test]
+#[ignore = "draws the window with a GPU; run by hand and look at target/tmp/gui-checks"]
+fn line_padding_as_drawn() {
+    // As in Sublime 4215: rows 18 pixels taller, the glyphs 12 below each row's top. The line
+    // highlight, the selection and `block_caret`'s box cover the padded row; the caret
+    // (`caret_extra_*`), the brackets' underline, the gutter's numbers and the white space
+    // marks keep to the glyphs; `block_caret`'s line under a selection is on the row's last
+    // pixels.
+    let settings = r#"{ "line_padding_top": 12, "line_padding_bottom": 6,
+        "draw_white_space": ["all"], "caret_style": "solid" }"#;
+    let (_dirs, mut checks) = scrolling_checks(settings, PADDING_TEXT);
+    padding_pictures(&mut checks, "lp01");
+    drop(checks);
+    let block = r#"{ "line_padding_top": 12, "line_padding_bottom": 6,
+        "draw_white_space": ["all"], "caret_style": "solid", "block_caret": true }"#;
+    let (_dirs, mut checks) = scrolling_checks(block, PADDING_TEXT);
+    padding_pictures(&mut checks, "lp02_block");
+    drop(checks);
+    // No padding: as before phase 5b.
+    let (_dirs, mut checks) = scrolling_checks(r#"{ "draw_white_space": ["all"] }"#, PADDING_TEXT);
+    padding_pictures(&mut checks, "lp03_no_padding");
+}
+
+/// Sublime 4215's probes for tabs, `wrap_width`, `wrap_width_style` and
+/// `indent_subsequent_lines` (`docs/roadmap.md` 4, phase 5c).
+const TABS_TEXT: &str = "abc\tdef\n\tx\nab\t\tz\na\t\n";
+const INDENTED_TEXT: &str =
+    "aaa bbb ccc ddd eee fff\nabcdefghijklmnopqrstuvwxyz\n    aaa bbb ccc ddd eee\n\taaa bbb ccc ddd eee\n          aaaa bbbb\n";
+
+#[test]
+#[ignore = "draws the window with a GPU; run by hand and look at target/tmp/gui-checks"]
+fn wrapping_and_tabs_as_drawn() {
+    // Tabs to their stops: `def` at column 4 (8 with `tab_size` 8), `z` at 8, the tab at the end
+    // of `a\t` up to column 4.
+    let (_dirs, mut checks) = scrolling_checks(r#"{ "draw_white_space": ["all"] }"#, TABS_TEXT);
+    checks.shot("wt01_tabs_to_their_stops");
+    drop(checks);
+    let (_dirs, mut checks) = scrolling_checks(
+        r#"{ "draw_white_space": ["all"], "tab_size": 8 }"#,
+        TABS_TEXT,
+    );
+    checks.shot("wt02_tab_size_8");
+    drop(checks);
+    // Rows of 12 columns, broken after the last space that fits; the next rows at the line's
+    // indentation (with 10 spaces of it, 2 chars a row).
+    let (_dirs, mut checks) = scrolling_checks(
+        r#"{ "word_wrap": true, "wrap_width": 12, "draw_white_space": ["all"] }"#,
+        INDENTED_TEXT,
+    );
+    // The caret on the third line's second row (Down from its first char goes by rows).
+    for _ in 0..5 {
+        checks.key(Modifiers::NONE, Key::ArrowDown);
+    }
+    checks.shot("wt03_wrap_width_12_indented");
+    drop(checks);
+    let (_dirs, mut checks) = scrolling_checks(
+        r#"{ "word_wrap": true, "wrap_width": 12, "indent_subsequent_lines": false }"#,
+        INDENTED_TEXT,
+    );
+    checks.shot("wt04_wrap_width_12_not_indented");
+    drop(checks);
+    // A `wrap_width` wider than the view: `constant` wraps there (the text scrolls sideways),
+    // `min` at the view's width.
+    let long = "word ".repeat(80) + "\n";
+    let (_dirs, mut checks) =
+        scrolling_checks(r#"{ "word_wrap": true, "wrap_width": 300 }"#, &long);
+    checks.shot("wt05_wrap_width_constant");
+    drop(checks);
+    let (_dirs, mut checks) = scrolling_checks(
+        r#"{ "word_wrap": true, "wrap_width": 300, "wrap_width_style": "min" }"#,
+        &long,
+    );
+    checks.shot("wt06_wrap_width_min");
+}
+
+#[test]
+#[ignore = "draws the window with a GPU; run by hand and look at target/tmp/gui-checks"]
+fn fonts_as_drawn() {
+    // The built-in font: bold text drawn regular, italic slanted.
+    let (_dirs, mut checks) = font_checks("{}");
+    checks.shot("ff01_the_built_in_font");
+    drop(checks);
+    // An installed family, with its own bold and italic faces.
+    let face = installed_monospace_family();
+    let (_dirs, mut checks) = font_checks(&format!(r#"{{ "font_face": "{face}" }}"#));
+    checks.shot("ff02_font_face_with_its_bold_and_italic");
+    drop(checks);
+    let (_dirs, mut checks) = font_checks(&format!(
+        r#"{{ "font_face": "{face}", "font_options": ["no_bold", "no_italic"] }}"#
+    ));
+    checks.shot("ff03_no_bold_no_italic");
+    drop(checks);
+    // A name no installed font has: the built-in font.
+    let (_dirs, mut checks) = font_checks(r#"{ "font_face": "No Such Font 1234" }"#);
+    checks.shot("ff04_an_unknown_font_face");
+}
+
+#[test]
+#[ignore = "draws the window with a GPU; run by hand and look at target/tmp/gui-checks"]
+fn margin_and_centering_as_drawn() {
+    let text = "hello world\n\tline two is longer than the others by far\nthree\n";
+    // `margin`: the text that far from the gutter (Sublime's default 4).
+    let (_dirs, mut checks) = scrolling_checks(r#"{ "margin": 0 }"#, text);
+    checks.shot("mc01_margin_0");
+    drop(checks);
+    let (_dirs, mut checks) = scrolling_checks(r#"{ "margin": 40, "rulers": [10] }"#, text);
+    checks.shot("mc02_margin_40_with_a_ruler");
+    drop(checks);
+    // `draw_centered`: `wrap_width` columns wide with word wrap, the ruler at the text's column;
+    // a click left of the text puts the caret at its row's start.
+    let (_dirs, mut checks) = scrolling_checks(
+        r#"{ "draw_centered": true, "word_wrap": true, "wrap_width": 40, "rulers": [40] }"#,
+        text,
+    );
+    checks.click(330.0, 87.0);
+    checks.shot("mc03_centered_at_wrap_width_clicked_left_of_line_2");
+    drop(checks);
+    // Without word wrap: as wide as the longest line.
+    let (_dirs, mut checks) = scrolling_checks(r#"{ "draw_centered": true }"#, text);
+    checks.shot("mc04_centered_as_wide_as_the_text");
+}
+
+#[test]
+#[ignore = "draws the window with a GPU; run by hand and look at target/tmp/gui-checks"]
+fn bidi_as_drawn() {
+    // The text Sublime 4215 was checked on: the twelve bidi controls, a Hebrew word (drawn in the
+    // text's order, never reordered) and other labels.
+    let text = "a\u{202e}b\u{202c}c|\nx\u{2066}y\u{2069}z|\nl\u{200e}m\u{200f}n\u{61c}o|\n\
+                \u{202a}1\u{202b}2\u{202d}3\u{2067}4\u{2068}5|\nabc \u{5d0}\u{5d1}\u{5d2} def|\n\
+                \u{202e}abc def|\np\u{a0}q\u{200b}r\u{7}s|\n";
+    // `draw_unicode_bidi` (default true): each a label, `<0x202e>`.
+    let (_dirs, mut checks) = scrolling_checks("{}", text);
+    checks.shot("bd01_bidi_controls_as_labels");
+    drop(checks);
+    let (_dirs, mut checks) = scrolling_checks(r#"{ "control_character_style": "names" }"#, text);
+    checks.shot("bd02_bidi_controls_by_name");
+    drop(checks);
+    // Off: hidden and taking no room (`abc` after `<0x202e>` not reversed); the other labels stay.
+    let (_dirs, mut checks) = scrolling_checks(r#"{ "draw_unicode_bidi": false }"#, text);
+    checks.shot("bd03_bidi_controls_hidden");
+}

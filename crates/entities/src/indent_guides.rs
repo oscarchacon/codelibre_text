@@ -66,7 +66,11 @@ pub fn indent_guides(
             let mut column = 0;
             while column < indents[caret] {
                 let has = |l: usize| indents[l] > column;
-                let first = (0..caret).rev().take_while(|&l| has(l)).last().unwrap_or(caret);
+                let first = (0..caret)
+                    .rev()
+                    .take_while(|&l| has(l))
+                    .last()
+                    .unwrap_or(caret);
                 let last = (caret + 1..indents.len())
                     .take_while(|&l| has(l))
                     .last()

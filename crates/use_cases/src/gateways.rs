@@ -566,6 +566,29 @@ pub trait DownloadGateway {
     fn poll(&mut self) -> Option<Result<(), String>>;
 }
 
+/// A font file: its bytes, and which face in it (a `.ttc` collection holds several).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FontFile {
+    pub bytes: Vec<u8>,
+    pub index: u32,
+}
+
+/// The faces of an installed font family (`font_face`): the regular one, and the bold, italic and
+/// bold italic ones when the family has them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FontFaces {
+    pub regular: FontFile,
+    pub bold: Option<FontFile>,
+    pub italic: Option<FontFile>,
+    pub bold_italic: Option<FontFile>,
+}
+
+/// The system's installed fonts.
+pub trait FontGateway {
+    /// The family named `family` (case ignored), None when no installed font has that name.
+    fn family(&mut self, family: &str) -> Option<FontFaces>;
+}
+
 /// Background list of the files in the open folders (for Goto Anything).
 pub trait FileIndexGateway {
     fn rebuild(
