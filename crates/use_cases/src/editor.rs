@@ -26,8 +26,8 @@ use crate::find_in_files::FindInFilesState;
 use crate::find_replace::FindCache;
 use crate::gateways::{
     ClipboardGateway, DialogGateway, DownloadGateway, ErrorLogGateway, FileIndexGateway,
-    FileSearchGateway, FileSystemGateway, PluginHostGateway, ProcessGateway, ResourceGateway,
-    SessionGateway, ShellGateway, SyntaxGateway,
+    FileSearchGateway, FileSystemGateway, FontGateway, PluginHostGateway, ProcessGateway,
+    ResourceGateway, SessionGateway, ShellGateway, SyntaxGateway,
 };
 use crate::output_panels::OutputPanels;
 use crate::packages::FolderStamp;
@@ -49,6 +49,7 @@ pub struct Gateways {
     pub processes: Box<dyn ProcessGateway>,
     pub downloads: Box<dyn DownloadGateway>,
     pub error_log: Box<dyn ErrorLogGateway>,
+    pub fonts: Box<dyn FontGateway>,
 }
 
 /// A message for the status bar.

@@ -199,6 +199,30 @@ fn wrapped_lines_have_a_row_each_and_columns_count_from_the_rows_start() {
 }
 
 #[test]
+fn an_indented_rows_columns_count_from_the_views_left() {
+    // `indent_subsequent_lines`: rows "  aaaa bbbb " (0..12) and "cccc" (12..16) drawn at column 2.
+    let text = "  aaaa bbbb cccc";
+    let rows = Rows::of(
+        text,
+        &ViewGeometry {
+            wrap_columns: Some(12),
+            indent_subsequent_lines: true,
+            ..ViewGeometry::default()
+        },
+    );
+    assert_eq!(rows.len(), 2);
+    assert_eq!(screen_point(text, &rows, 12, 0, 4), at(1, 2));
+    assert_eq!(screen_point(text, &rows, 14, 0, 4), at(1, 4));
+    // Up / Down keep the column on screen: column 4 of the first row is the second's 3rd char.
+    assert_eq!(point_at_column(text, &rows, 1, 4, 4), 14);
+    assert_eq!(
+        point_at_column(text, &rows, 1, 0, 4),
+        12,
+        "left of the indentation"
+    );
+}
+
+#[test]
 fn a_column_drag_over_wrapped_lines_selects_on_every_row() {
     let text = "aaaa bbbb cccc dddd\nxy";
     let rows = wrapped(text, 10);

@@ -71,8 +71,9 @@ impl Editor {
         let doc = self.state.documents.iter().find(|d| d.id == *document)?;
         let geometry = doc.geometry();
         let (x, y) = geometry.text_to_layout(&doc.text, (*point).min(doc.char_count()));
-        let (x, y) = geometry
-            .layout_to_window((x + geometry.em_width / 2.0, y + geometry.line_height / 2.0));
+        // Inside the char's row, below its glyph's top (`line_padding_top` above it).
+        let below = (geometry.line_height - geometry.line_padding_top) / 2.0;
+        let (x, y) = geometry.layout_to_window((x + geometry.em_width / 2.0, y + below));
         let keys: serde_json::Map<String, Value> = modifier_keys
             .iter()
             .map(|key| (key.clone(), Value::Bool(true)))

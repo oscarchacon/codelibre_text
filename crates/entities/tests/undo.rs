@@ -138,7 +138,10 @@ fn clones_take_the_buffer_s_history() {
     type_at_caret(&mut doc, "\n");
     clone.follow_buffer(&doc);
     assert_eq!(clone.text, "a\n");
-    assert!(clone.undo(), "the clone undoes the edit made in the other view");
+    assert!(
+        clone.undo(),
+        "the clone undoes the edit made in the other view"
+    );
     assert_eq!(clone.text, "a");
     doc.follow_buffer(&clone);
     assert!(doc.redo(), "and the other view can redo it");

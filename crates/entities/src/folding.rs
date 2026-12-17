@@ -47,13 +47,20 @@ pub fn fold_headers(text: &str, first: usize, last: usize, tab_size: usize) -> V
 /// the spaces and line breaks around the attributes.
 pub fn tag_attribute_folds(text: &str, tokens: &[(usize, usize, &str)]) -> Vec<(usize, usize)> {
     let chars: Vec<char> = text.chars().collect();
-    let has = |scope: &str, part: &str| scope.split_whitespace().any(|s| s == part || s.starts_with(&format!("{part}.")));
+    let has = |scope: &str, part: &str| {
+        scope
+            .split_whitespace()
+            .any(|s| s == part || s.starts_with(&format!("{part}.")))
+    };
     let mut folds = Vec::new();
     let mut index = 0;
     while index < tokens.len() {
         let (_, _, scope) = tokens[index];
         index += 1;
-        if !has(scope, "entity.name.tag") || !has(scope, "meta.tag") || has(scope, "meta.tag.preprocessor") {
+        if !has(scope, "entity.name.tag")
+            || !has(scope, "meta.tag")
+            || has(scope, "meta.tag.preprocessor")
+        {
             continue;
         }
         // The name may be in pieces (`x:y`): the fold starts after its last one.

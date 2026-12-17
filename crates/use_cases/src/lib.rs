@@ -22,6 +22,7 @@
 //! | [`completions`] | auto-complete: the list, its sources (plugins, completions files, snippets, words), Tab completion |
 //! | [`find_replace`] | find next/previous, find under caret, replace |
 //! | [`preferences`] | settings, font size, color scheme, edit settings files |
+//! | [`fonts`] | the installed font families `font_face` names |
 //! | [`packages`] | load / reload Sublime resources |
 //! | [`localization`] | interface language, translated messages |
 //! | [`help`] | open a link, report an issue |
@@ -49,11 +50,12 @@ pub mod encodings;
 pub mod find_in_files;
 pub mod find_replace;
 pub mod folding;
+pub mod fonts;
 pub mod gateways;
-pub mod indentation;
 pub mod groups;
 pub mod help;
 pub mod html_export;
+pub mod indentation;
 pub mod jump_history;
 pub mod localization;
 pub mod matching;
